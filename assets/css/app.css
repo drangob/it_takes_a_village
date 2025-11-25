@@ -1,0 +1,105 @@
+/* See the Tailwind configuration guide for advanced usage
+   https://tailwindcss.com/docs/configuration */
+
+@import "tailwindcss" source(none);
+@source "../css";
+@source "../js";
+@source "../../lib/it_takes_a_village_web";
+
+/* A Tailwind plugin that makes "hero-#{ICON}" classes available.
+   The heroicons installation itself is managed by your mix.exs */
+@plugin "../vendor/heroicons";
+
+/* daisyUI Tailwind Plugin. You can update this file by fetching the latest version with:
+   curl -sLO https://github.com/saadeghi/daisyui/releases/latest/download/daisyui.js
+   Make sure to look at the daisyUI changelog: https://daisyui.com/docs/changelog/ */
+@plugin "../vendor/daisyui" {
+  themes: false;
+}
+
+/* daisyUI theme plugin. You can update this file by fetching the latest version with:
+  curl -sLO https://github.com/saadeghi/daisyui/releases/latest/download/daisyui-theme.js
+  We ship with two themes, a light one inspired on Phoenix colors and a dark one inspired
+  on Elixir colors. Build your own at: https://daisyui.com/theme-generator/ */
+@plugin "../vendor/daisyui-theme" {
+  name: "dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: "dark";
+  --color-base-100: oklch(25% 0.015 30);
+  --color-base-200: oklch(20% 0.012 30);
+  --color-base-300: oklch(15% 0.01 30);
+  --color-base-content: oklch(95% 0.02 30);
+  --color-primary: oklch(70% 0.18 35);
+  --color-primary-content: oklch(98% 0.01 35);
+  --color-secondary: oklch(65% 0.15 50);
+  --color-secondary-content: oklch(98% 0.01 50);
+  --color-accent: oklch(75% 0.16 45);
+  --color-accent-content: oklch(20% 0.01 45);
+  --color-neutral: oklch(30% 0.02 30);
+  --color-neutral-content: oklch(95% 0.02 30);
+  --color-info: oklch(65% 0.15 240);
+  --color-info-content: oklch(98% 0.01 240);
+  --color-success: oklch(65% 0.15 150);
+  --color-success-content: oklch(98% 0.01 150);
+  --color-warning: oklch(75% 0.18 65);
+  --color-warning-content: oklch(20% 0.01 65);
+  --color-error: oklch(65% 0.22 25);
+  --color-error-content: oklch(98% 0.01 25);
+  --radius-selector: 2rem;
+  --radius-field: 2rem;
+  --radius-box: 2rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1.5px;
+  --depth: 0;
+  --noise: 1;
+}
+
+@plugin "../vendor/daisyui-theme" {
+  name: "light";
+  default: true;
+  prefersdark: false;
+  color-scheme: "light";
+  --color-base-100: oklch(98% 0.01 40);
+  --color-base-200: oklch(95% 0.015 40);
+  --color-base-300: oklch(90% 0.02 40);
+  --color-base-content: oklch(25% 0.02 30);
+  --color-primary: oklch(68% 0.15 35);
+  --color-primary-content: oklch(98% 0.01 35);
+  --color-secondary: oklch(72% 0.12 45);
+  --color-secondary-content: oklch(25% 0.02 45);
+  --color-accent: oklch(75% 0.14 40);
+  --color-accent-content: oklch(25% 0.02 40);
+  --color-neutral: oklch(40% 0.02 30);
+  --color-neutral-content: oklch(98% 0.01 30);
+  --color-info: oklch(60% 0.18 240);
+  --color-info-content: oklch(98% 0.01 240);
+  --color-success: oklch(65% 0.15 150);
+  --color-success-content: oklch(98% 0.01 150);
+  --color-warning: oklch(70% 0.16 65);
+  --color-warning-content: oklch(25% 0.02 65);
+  --color-error: oklch(60% 0.22 25);
+  --color-error-content: oklch(98% 0.01 25);
+  --radius-selector: 2rem;
+  --radius-field: 2rem;
+  --radius-box: 2rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1.5px;
+  --depth: 0;
+  --noise: 1;
+}
+
+/* Add variants based on LiveView classes */
+@custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
+@custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
+@custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
+
+/* Use the data attribute for dark mode  */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* Make LiveView wrapper divs transparent for layout */
+[data-phx-session], [data-phx-teleported-src] { display: contents }
+
+/* This file is for your main application CSS */

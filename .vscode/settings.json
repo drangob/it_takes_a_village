@@ -1,0 +1,8 @@
+{
+  "emmet.includeLanguages": {
+   "phoenix-heex": "html"
+  },
+  "files.associations": {
+    "*.css": "tailwindcss"
+  }
+}
