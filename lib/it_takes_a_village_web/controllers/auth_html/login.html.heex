@@ -1,15 +1,21 @@
+<Layouts.flash_group flash={@flash} />
+
 <div class="flex min-h-screen items-center justify-center">
   <div class="w-full max-w-md">
     <div class="text-center mb-8">
-      <h1 class="text-3xl font-bold">Welcome Back</h1>
-      <p class="mt-2 text-base-content/70">Sign in to continue to It Takes a Village</p>
+      <h1 class="text-3xl font-bold">Sign in</h1>
+      <p class="mt-2 text-base-content/70">Log in to continue to the app</p>
     </div>
 
-    <div id="clerk-loading" class="flex justify-center py-12">
-      <span class="loading loading-spinner loading-lg"></span>
+    <div id="clerk-loading" class="flex justify-center">
+      <div class="relative w-[390px] h-[450px] mx-auto">
+        <div class="absolute inset-0 w-full h-full rounded-xl z-0 flex items-center justify-center">
+          <span class="loading loading-spinner loading-lg"></span>
+        </div>
+        <div id="clerk-signin" class="absolute inset-0 flex items-center justify-center z-10" style="display: none;"></div>
+      </div>
     </div>
 
-    <div id="clerk-signin" class="flex justify-center" style="display: none;"></div>
 
     <script>
       // Wait for Clerk to load, then mount the sign-in component
@@ -27,8 +33,7 @@
 
         await window.Clerk.load();
 
-        // Hide loading spinner, show sign-in component
-        document.getElementById('clerk-loading').style.display = 'none';
+        // Hide the loading skeleton
         document.getElementById('clerk-signin').style.display = 'flex';
 
         // Mount the sign-in component with automatic redirect
@@ -36,7 +41,7 @@
           signInForceRedirectUrl: '/',
           appearance: {
             elements: {
-              rootBox: 'mx-auto',
+              rootBox: 'mx-auto w-[390px]',
               card: 'shadow-xl'
             }
           }
