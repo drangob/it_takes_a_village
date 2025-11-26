@@ -5,6 +5,8 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
   import Plug.Conn
   require Logger
 
+  alias Phoenix.Controller
+
   alias ItTakesAVillage.Accounts
 
   def init(opts), do: opts
@@ -13,8 +15,9 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
     case get_token(conn) do
       nil ->
         conn
-        |> assign(:current_user, nil)
-        |> assign(:clerk_claims, nil)
+        |> Controller.put_flash(:error, "Please sign in to continue")
+        |> Controller.redirect(to: "/login")
+        |> halt()
 
       token ->
         case ItTakesAVillage.Auth.Token.validate_token(token) do
@@ -39,12 +42,12 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
                     |> assign(:clerk_claims, claims)
 
                   {:error, reason} ->
-                    # Handle Clerk API errors gracefully
+                    # Handle Clerk API errors gracefully, by redirecting to the login page
                     Logger.error("Failed to create user from Clerk: #{inspect(reason)}")
-                    # Still allow access with claims but no user record
                     conn
-                    |> assign(:current_user, nil)
-                    |> assign(:clerk_claims, claims)
+                    |> Controller.put_flash(:error, "Authentication failed. Please try signing in again.")
+                    |> Controller.redirect(to: "/login")
+                    |> halt()
                 end
             end
 
@@ -53,8 +56,9 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
             token_preview = String.slice(token, 0, 20) <> "..."
             Logger.warning("Clerk JWT validation failed for #{conn.request_path}: #{inspect(reason)} (token: #{token_preview})")
             conn
-            |> assign(:current_user, nil)
-            |> assign(:clerk_claims, nil)
+            |> Controller.put_flash(:error, "Your session has expired. Please sign in again.")
+            |> Controller.redirect(to: "/login")
+            |> halt()
         end
     end
   end
