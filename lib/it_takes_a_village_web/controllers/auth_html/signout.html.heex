@@ -1,0 +1,39 @@
+<div class="flex min-h-screen items-center justify-center">
+  <div class="w-full max-w-md text-center">
+    <div class="flex justify-center mb-4">
+      <span class="loading loading-spinner loading-lg"></span>
+    </div>
+    <p class="text-base-content/70">Signing you out...</p>
+  </div>
+</div>
+
+<script>
+  // Automatically sign out from Clerk and then complete backend signout
+  (async () => {
+    try {
+      // Wait for Clerk to be available
+      if (!window.Clerk) {
+        await new Promise(resolve => {
+          const check = setInterval(() => {
+            if (window.Clerk) {
+              clearInterval(check);
+              resolve();
+            }
+          }, 100);
+        });
+      }
+
+      await window.Clerk.load();
+
+      // Sign out from Clerk (clears frontend state)
+      await window.Clerk.signOut();
+
+      // Now complete the backend signout
+      window.location.href = '/auth/signout/complete';
+    } catch (error) {
+      console.error('Error during signout:', error);
+      // Even if Clerk signout fails, proceed to backend signout
+      window.location.href = '/auth/signout/complete';
+    }
+  })();
+</script>

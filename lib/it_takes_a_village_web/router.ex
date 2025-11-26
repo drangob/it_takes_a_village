@@ -14,7 +14,7 @@ defmodule ItTakesAVillageWeb.Router do
     plug :accepts, ["json"]
   end
 
-  pipeline :auth do
+  pipeline :require_authenticated_user do
     plug ItTakesAVillageWeb.Plugs.ClerkAuth
   end
 
@@ -24,12 +24,14 @@ defmodule ItTakesAVillageWeb.Router do
     # Auth routes (no auth required)
     get "/login", AuthController, :login
     get "/auth/signout", AuthController, :signout
+    get "/auth/signout/complete", AuthController, :signout_complete
+
+    get "/", PageController, :home
   end
 
   scope "/", ItTakesAVillageWeb do
-    pipe_through [:browser, :auth]
+    pipe_through [:browser, :require_authenticated_user]
 
-    get "/", PageController, :home
   end
 
   # Other scopes may use custom stacks.

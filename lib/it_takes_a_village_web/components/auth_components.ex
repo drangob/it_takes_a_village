@@ -34,12 +34,9 @@ defmodule ItTakesAVillageWeb.AuthComponents do
           <span class="text-sm">
             Welcome, <%= @current_user.name %>!
           </span>
-          <button
-            onclick="window.Clerk?.signOut().then(() => window.location.href = '/auth/signout')"
-            class="btn btn-outline btn-sm"
-          >
+          <a href="/auth/signout" class="btn btn-outline btn-sm">
             Sign Out
-          </button>
+          </a>
         </div>
       <% else %>
         <div class="flex gap-2">

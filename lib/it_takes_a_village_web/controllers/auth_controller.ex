@@ -14,9 +14,18 @@ defmodule ItTakesAVillageWeb.AuthController do
   end
 
   @doc """
-  Signs the user out by clearing the Clerk session cookie.
+  Renders a page that triggers Clerk's client-side signout,
+  then redirects to complete the backend signout.
   """
   def signout(conn, _params) do
+    render(conn, :signout)
+  end
+
+  @doc """
+  Completes the signout by clearing the backend session and Clerk cookie.
+  This is called after Clerk's client-side signOut() completes.
+  """
+  def signout_complete(conn, _params) do
     conn
     |> configure_session(drop: true)
     |> delete_resp_cookie("__session", path: "/")
