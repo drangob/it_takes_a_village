@@ -10,7 +10,8 @@ defmodule ItTakesAVillage.Application do
     children = [
       ItTakesAVillageWeb.Telemetry,
       ItTakesAVillage.Repo,
-      {DNSCluster, query: Application.get_env(:it_takes_a_village, :dns_cluster_query) || :ignore},
+      {DNSCluster,
+       query: Application.get_env(:it_takes_a_village, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: ItTakesAVillage.PubSub},
       # Start a worker by calling: ItTakesAVillage.Worker.start_link(arg)
       # {ItTakesAVillage.Worker, arg},

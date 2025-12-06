@@ -53,7 +53,7 @@
   --size-field: 0.25rem;
   --border: 1.5px;
   --depth: 0;
-  --noise: 1;
+  --noise: 0;
 }
 
 @plugin "../vendor/daisyui-theme" {
@@ -67,7 +67,7 @@
   --color-base-content: oklch(25% 0.02 30);
   --color-primary: oklch(68% 0.15 35);
   --color-primary-content: oklch(98% 0.01 35);
-  --color-secondary: oklch(72% 0.12 45);
+  --color-secondary: oklch(76% 0.12 45);
   --color-secondary-content: oklch(25% 0.02 45);
   --color-accent: oklch(75% 0.14 40);
   --color-accent-content: oklch(25% 0.02 40);
@@ -88,7 +88,7 @@
   --size-field: 0.25rem;
   --border: 1.5px;
   --depth: 0;
-  --noise: 1;
+  --noise: 0;
 }
 
 /* Add variants based on LiveView classes */

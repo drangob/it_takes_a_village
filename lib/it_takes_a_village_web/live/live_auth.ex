@@ -1,8 +1,23 @@
-defmodule ItTakesAVillageWeb.UserAuth do
+defmodule ItTakesAVillageWeb.LiveAuth do
   @moduledoc """
-  LiveView lifecycle hooks for authentication.
+  LiveView lifecycle hooks for authentication and authorization.
 
   Provides `on_mount` hooks to ensure user auth state is available in LiveView.
+
+  ## Usage
+
+  Use in your router with live_session:
+
+      live_session :authenticated_app,
+        on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_user} do
+        live "/", DashboardLive.Index, :index
+      end
+
+  ## Available hooks
+
+  - `:mount_current_user` - Assigns current_user (can be nil)
+  - `:require_authenticated_user` - Requires authentication, redirects to login if not
+  - Add more as needed (e.g., `:ensure_admin`, `:ensure_member`)
   """
   import Phoenix.LiveView
   import Phoenix.Component
@@ -10,32 +25,10 @@ defmodule ItTakesAVillageWeb.UserAuth do
   alias ItTakesAVillage.Accounts
 
   @doc """
-  Mounts the current user on the LiveView socket.
+  Handles different authentication requirements based on the hook name.
 
-  This hook extracts the JWT from the session, validates it, and assigns
-  the current user to the socket. If no valid token is found, current_user
-  will be nil.
-
-  ## Usage
-
-  In your LiveView module:
-
-      defmodule MyAppWeb.MyLive do
-        use MyAppWeb, :live_view
-
-        on_mount {ItTakesAVillageWeb.UserAuth, :mount_current_user}
-
-        # ...
-      end
-
-  Or globally in your `live_view` macro:
-
-      def live_view do
-        quote do
-          use Phoenix.LiveView
-          on_mount {ItTakesAVillageWeb.UserAuth, :mount_current_user}
-        end
-      end
+  - `:mount_current_user` - Assigns current_user (can be nil)
+  - `:require_authenticated_user` - Requires authentication, redirects to login if not
   """
   def on_mount(:mount_current_user, _params, session, socket) do
     socket = assign_current_user(socket, session)
@@ -51,11 +44,20 @@ defmodule ItTakesAVillageWeb.UserAuth do
       socket =
         socket
         |> put_flash(:error, "You must be signed in to access this page.")
-        |> redirect(to: "/")
+        |> redirect(to: "/login")
 
       {:halt, socket}
     end
   end
+
+  # Future auth hooks can be added here:
+  # def on_mount(:ensure_admin, _params, _session, socket) do
+  #   if socket.assigns.current_user.role == :admin do
+  #     {:cont, socket}
+  #   else
+  #     {:halt, redirect(socket, to: "/app")}
+  #   end
+  # end
 
   defp assign_current_user(socket, session) do
     case get_user_from_session(session) do

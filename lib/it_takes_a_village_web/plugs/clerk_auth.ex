@@ -15,6 +15,7 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
     case get_token(conn) do
       nil ->
         conn
+        |> maybe_store_return_to()
         |> Controller.put_flash(:error, "Please sign in to continue")
         |> Controller.redirect(to: "/login")
         |> halt()
@@ -31,21 +32,28 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
                 |> put_session("clerk_user_id", user.id)
                 |> assign(:current_user, user)
                 |> assign(:clerk_claims, claims)
+                |> maybe_redirect_after_login()
 
               nil ->
                 case Accounts.create_or_update_user_from_clerk(claims) do
                   {:ok, user} ->
                     Logger.info("New user signed in: #{user.email}")
+
                     conn
                     |> put_session("clerk_user_id", user.id)
                     |> assign(:current_user, user)
                     |> assign(:clerk_claims, claims)
+                    |> maybe_redirect_after_login()
 
                   {:error, reason} ->
                     # Handle Clerk API errors gracefully, by redirecting to the login page
                     Logger.error("Failed to create user from Clerk: #{inspect(reason)}")
+
                     conn
-                    |> Controller.put_flash(:error, "Authentication failed. Please try signing in again.")
+                    |> Controller.put_flash(
+                      :error,
+                      "Authentication failed. Please try signing in again."
+                    )
                     |> Controller.redirect(to: "/login")
                     |> halt()
                 end
@@ -54,12 +62,39 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
           {:error, reason} ->
             # Include request path and truncated token for better debugging
             token_preview = String.slice(token, 0, 20) <> "..."
-            Logger.warning("Clerk JWT validation failed for #{conn.request_path}: #{inspect(reason)} (token: #{token_preview})")
+
+            Logger.warning(
+              "Clerk JWT validation failed for #{conn.request_path}: #{inspect(reason)} (token: #{token_preview})"
+            )
+
             conn
+            |> maybe_store_return_to()
             |> Controller.put_flash(:error, "Your session has expired. Please sign in again.")
             |> Controller.redirect(to: "/login")
             |> halt()
         end
+    end
+  end
+
+  defp maybe_store_return_to(conn) do
+    # Only store return_to for GET requests that aren't already the login page
+    if conn.method == "GET" && conn.request_path != "/login" do
+      put_session(conn, "return_to", conn.request_path)
+    else
+      conn
+    end
+  end
+
+  defp maybe_redirect_after_login(conn) do
+    case get_session(conn, "return_to") do
+      nil ->
+        conn
+
+      return_to ->
+        conn
+        |> put_session("return_to", nil)
+        |> Controller.redirect(to: return_to)
+        |> halt()
     end
   end
 

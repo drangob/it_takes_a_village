@@ -29,21 +29,20 @@ defmodule ItTakesAVillage.Auth.ClerkAPI do
       Logger.error("CLERK_SECRET_KEY is not configured")
       {:error, :missing_secret_key}
     else
+      url = "#{@base_url}/users/#{user_id}"
 
-    url = "#{@base_url}/users/#{user_id}"
+      case Req.get(url, auth: {:bearer, secret_key}) do
+        {:ok, %{status: 200, body: body}} ->
+          {:ok, body}
 
-    case Req.get(url, auth: {:bearer, secret_key}) do
-      {:ok, %{status: 200, body: body}} ->
-        {:ok, body}
+        {:ok, %{status: status, body: body}} ->
+          Logger.error("Clerk API error (#{status}): #{inspect(body)}")
+          {:error, {:clerk_api_error, status, body}}
 
-      {:ok, %{status: status, body: body}} ->
-        Logger.error("Clerk API error (#{status}): #{inspect(body)}")
-        {:error, {:clerk_api_error, status, body}}
-
-      {:error, reason} ->
-        Logger.error("Failed to fetch user from Clerk API: #{inspect(reason)}")
-        {:error, reason}
-    end
+        {:error, reason} ->
+          Logger.error("Failed to fetch user from Clerk API: #{inspect(reason)}")
+          {:error, reason}
+      end
     end
   end
 
@@ -65,7 +64,7 @@ defmodule ItTakesAVillage.Auth.ClerkAPI do
     email =
       clerk_user
       |> Map.get("email_addresses", [])
-      |> Enum.find(&Map.get(&1, "id") == Map.get(clerk_user, "primary_email_address_id"))
+      |> Enum.find(&(Map.get(&1, "id") == Map.get(clerk_user, "primary_email_address_id")))
       |> case do
         nil -> get_any_email(clerk_user)
         email_obj -> Map.get(email_obj, "email_address")

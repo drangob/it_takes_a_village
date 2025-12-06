@@ -25,7 +25,6 @@ config :it_takes_a_village, :clerk_issuer, clerk_issuer
 config :it_takes_a_village, :clerk_publishable_key, clerk_publishable_key
 config :it_takes_a_village, :clerk_secret_key, System.get_env("CLERK_SECRET_KEY")
 
-
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration

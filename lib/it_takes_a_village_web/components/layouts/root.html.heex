@@ -11,7 +11,9 @@
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script
       crossorigin="anonymous"
-      data-clerk-publishable-key={Application.get_env(:it_takes_a_village, :clerk_publishable_key)}
+      data-clerk-publishable-key={
+        Application.get_env(:it_takes_a_village, :clerk_publishable_key)
+      }
       src="https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5/dist/clerk.browser.js"
       onload="window.Clerk.load()"
     >

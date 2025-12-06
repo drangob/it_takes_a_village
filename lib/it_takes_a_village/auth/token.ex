@@ -9,7 +9,7 @@ defmodule ItTakesAVillage.Auth.Token do
   end
 
   # Add the JWKS hook
-  add_hook JokenJwks, strategy: ItTakesAVillage.Auth.JwksStrategy
+  add_hook(JokenJwks, strategy: ItTakesAVillage.Auth.JwksStrategy)
 
   @impl true
   def token_config do

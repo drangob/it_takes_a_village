@@ -18,6 +18,7 @@ defmodule ItTakesAVillageWeb.Router do
     plug ItTakesAVillageWeb.Plugs.ClerkAuth
   end
 
+  # Unauthenticated routes
   scope "/", ItTakesAVillageWeb do
     pipe_through :browser
 
@@ -29,9 +30,15 @@ defmodule ItTakesAVillageWeb.Router do
     get "/", PageController, :home
   end
 
-  scope "/", ItTakesAVillageWeb do
+  # Authenticated routes
+  scope "/app", ItTakesAVillageWeb do
     pipe_through [:browser, :require_authenticated_user]
 
+    live_session :authenticated_app,
+      on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_user},
+      layout: {ItTakesAVillageWeb.Layouts, :app_authenticated} do
+      live "/", DashboardLive, :index
+    end
   end
 
   # Other scopes may use custom stacks.

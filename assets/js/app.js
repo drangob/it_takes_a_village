@@ -24,6 +24,8 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/it_takes_a_village"
 import topbar from "../vendor/topbar"
+// Alpine.js for interactive components
+import Alpine from "alpinejs"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
@@ -45,6 +47,10 @@ liveSocket.connect()
 // >> liveSocket.enableLatencySim(1000)  // enabled for duration of browser session
 // >> liveSocket.disableLatencySim()
 window.liveSocket = liveSocket
+
+// Start Alpine.js
+window.Alpine = Alpine
+Alpine.start()
 
 // The lines below enable quality of life phoenix_live_reload
 // development features:

@@ -5,11 +5,24 @@ defmodule ItTakesAVillageWeb.AuthController do
   Shows the login page with Clerk's sign-in component.
   """
   def login(conn, _params) do
-    # If already signed in, redirect to home
+    # If already signed in, redirect to return_to or default path
     if conn.assigns[:current_user] do
-      redirect(conn, to: ~p"/")
+      redirect_after_login(conn)
     else
       render(conn, :login)
+    end
+  end
+
+  defp redirect_after_login(conn) do
+    case get_session(conn, "return_to") do
+      nil ->
+        # Default redirect path after login
+        redirect(conn, to: ~p"/app")
+
+      return_to ->
+        conn
+        |> put_session("return_to", nil)
+        |> redirect(to: return_to)
     end
   end
 

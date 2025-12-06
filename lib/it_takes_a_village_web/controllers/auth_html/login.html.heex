@@ -12,10 +12,14 @@
         <div class="absolute inset-0 w-full h-full rounded-xl z-0 flex items-center justify-center">
           <span class="loading loading-spinner loading-lg"></span>
         </div>
-        <div id="clerk-signin" class="absolute inset-0 flex items-center justify-center z-10" style="display: none;"></div>
+        <div
+          id="clerk-signin"
+          class="absolute inset-0 flex items-center justify-center z-10"
+          style="display: none;"
+        >
+        </div>
       </div>
     </div>
-
 
     <script>
       // Wait for Clerk to load, then mount the sign-in component
@@ -38,7 +42,7 @@
 
         // Mount the sign-in component with automatic redirect
         window.Clerk.mountSignIn(document.getElementById('clerk-signin'), {
-          signInForceRedirectUrl: '/',
+          signInFallbackRedirectUrl: '/app',
           appearance: {
             elements: {
               rootBox: 'mx-auto w-[390px]',

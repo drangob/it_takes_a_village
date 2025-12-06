@@ -52,9 +52,6 @@ defmodule ItTakesAVillageWeb do
     quote do
       use Phoenix.LiveView
 
-      # Automatically mount current user on all LiveViews
-      on_mount {ItTakesAVillageWeb.UserAuth, :mount_current_user}
-
       unquote(html_helpers())
     end
   end

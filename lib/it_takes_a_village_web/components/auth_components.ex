@@ -32,7 +32,7 @@ defmodule ItTakesAVillageWeb.AuthComponents do
       <%= if @current_user do %>
         <div class="flex items-center gap-4">
           <span class="text-sm">
-            Welcome, <%= @current_user.name %>!
+            Welcome, {@current_user.name}!
           </span>
           <a href="/auth/signout" class="btn btn-outline btn-sm">
             Sign Out

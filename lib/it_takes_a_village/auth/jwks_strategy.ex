@@ -12,7 +12,9 @@ defmodule ItTakesAVillage.Auth.JwksStrategy do
 
     opts
     |> Keyword.put(:jwks_url, jwks_url)
-    |> Keyword.put_new(:time_interval, :timer.hours(1))  # Refresh every hour
-    |> Keyword.put_new(:first_fetch_sync, true)  # Ensure keys are loaded at startup
+    # Refresh every hour
+    |> Keyword.put_new(:time_interval, :timer.hours(1))
+    # Ensure keys are loaded at startup
+    |> Keyword.put_new(:first_fetch_sync, true)
   end
 end
