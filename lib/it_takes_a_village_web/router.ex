@@ -39,6 +39,7 @@ defmodule ItTakesAVillageWeb.Router do
       on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_user},
       layout: {ItTakesAVillageWeb.Layouts, :app_authenticated} do
       live "/", DashboardLive, :index
+      live "/rate", RateNamesLive, :index
     end
   end
 

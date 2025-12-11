@@ -42,6 +42,21 @@ defmodule ItTakesAVillage.Accounts do
   def get_user!(id), do: Repo.get!(User, id)
 
   @doc """
+  Creates a user directly. Primarily used for testing.
+
+  ## Examples
+
+      iex> create_user(%{clerk_id: "user_123", email: "test@example.com"})
+      {:ok, %User{}}
+
+  """
+  def create_user(attrs) when is_map(attrs) do
+    %User{}
+    |> User.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
   Creates or updates a user from Clerk JWT claims.
 
   Fetches full user profile from Clerk's API and creates/updates the local user record.
@@ -58,28 +73,18 @@ defmodule ItTakesAVillage.Accounts do
   def create_or_update_user_from_clerk(clerk_claims) do
     clerk_id = clerk_claims["sub"]
 
-    # Fetch full user data from Clerk API
-    case ItTakesAVillage.Auth.ClerkAPI.get_user(clerk_id) do
-      {:ok, clerk_user} ->
-        # Extract user attributes from Clerk API response
-        attrs = ItTakesAVillage.Auth.ClerkAPI.extract_user_attrs(clerk_user)
-
-        case get_user_by_clerk_id(clerk_id) do
-          nil ->
-            # Create new user
-            %User{}
-            |> User.changeset(attrs)
-            |> Repo.insert()
-
-          user ->
-            # Update existing user with latest data
-            user
-            |> User.changeset(attrs)
-            |> Repo.update()
-        end
-
-      {:error, reason} ->
-        {:error, reason}
+    with {:ok, clerk_user} <- ItTakesAVillage.Auth.ClerkAPI.get_user(clerk_id) do
+      attrs = ItTakesAVillage.Auth.ClerkAPI.extract_user_attrs(clerk_user)
+      upsert_user(clerk_id, attrs)
     end
+  end
+
+  defp upsert_user(clerk_id, attrs) do
+    case get_user_by_clerk_id(clerk_id) do
+      nil -> %User{}
+      user -> user
+    end
+    |> User.changeset(attrs)
+    |> Repo.insert_or_update()
   end
 end

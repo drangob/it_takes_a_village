@@ -24,6 +24,8 @@ defmodule ItTakesAVillage.DataCase do
       import Ecto.Changeset
       import Ecto.Query
       import ItTakesAVillage.DataCase
+      import ItTakesAVillage.AccountsFixtures
+      import ItTakesAVillage.NamesFixtures
     end
   end
 

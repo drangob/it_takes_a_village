@@ -1,5 +1,8 @@
 import Config
 
+# Disable JWKS strategy in tests (requires Clerk env vars)
+config :it_takes_a_village, start_jwks_strategy: false
+
 # Configure your database
 #
 # The MIX_TEST_PARTITION environment variable can be used

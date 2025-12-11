@@ -28,11 +28,24 @@ defmodule ItTakesAVillageWeb.ConnCase do
       import Plug.Conn
       import Phoenix.ConnTest
       import ItTakesAVillageWeb.ConnCase
+      import ItTakesAVillage.AccountsFixtures
+      import ItTakesAVillage.NamesFixtures
     end
   end
 
   setup tags do
     ItTakesAVillage.DataCase.setup_sandbox(tags)
     {:ok, conn: Phoenix.ConnTest.build_conn()}
+  end
+
+  @doc """
+  Logs in the given user for test requests.
+
+  Sets up both the session (for LiveView on_mount) and assigns (for plug bypass).
+  """
+  def log_in_user(conn, user) do
+    conn
+    |> Phoenix.ConnTest.init_test_session(%{"clerk_user_id" => user.id})
+    |> Plug.Conn.assign(:current_user, user)
   end
 end

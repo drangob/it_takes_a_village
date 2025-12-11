@@ -12,10 +12,20 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
   def init(opts), do: opts
 
   def call(conn, _opts) do
+    # Skip if already authenticated (e.g., in tests)
+    if conn.assigns[:current_user] do
+      conn
+    else
+      do_auth(conn)
+    end
+  end
+
+  defp do_auth(conn) do
     case get_token(conn) do
       nil ->
         # Redirect to login with next parameter
         next_path = conn.request_path
+
         conn
         |> Controller.redirect(to: "/login?next=#{URI.encode_www_form(next_path)}")
         |> halt()
@@ -67,6 +77,7 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
 
             # Redirect to login with next parameter
             next_path = conn.request_path
+
             conn
             |> Controller.redirect(to: "/login?next=#{URI.encode_www_form(next_path)}")
             |> halt()
