@@ -72,7 +72,7 @@ defmodule ItTakesAVillageWeb.LiveAuth do
 
   defp get_user_from_session(session) do
     case Map.get(session, "clerk_user_id") do
-      user_id when is_integer(user_id) ->
+      user_id when is_binary(user_id) ->
         case Accounts.get_user!(user_id) do
           user -> {:ok, user}
         end
