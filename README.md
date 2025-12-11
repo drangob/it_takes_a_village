@@ -1,5 +1,8 @@
 # It Takes a Village
 
+![CI](https://github.com/drangob/it_takes_a_village/workflows/CI/badge.svg)
+![Release](https://github.com/drangob/it_takes_a_village/workflows/Release/badge.svg)
+
 A collaborative baby naming app where parents and their loved ones work together to find the perfect name.
 
 ## About
@@ -26,10 +29,10 @@ It Takes a Village helps expectant parents involve their family and friends in c
 
 ### Prerequisites
 
-- Elixir 1.14+
-- Erlang/OTP 25+
+- Elixir 1.18+ (currently using 1.19.3)
+- Erlang/OTP 27+ (currently using 28.1.1)
 - PostgreSQL
-- Node.js (for asset compilation)
+- Node.js 25+ (for asset compilation)
 
 ### Setup
 
@@ -55,6 +58,18 @@ It Takes a Village helps expectant parents involve their family and friends in c
 - Run tests: `mix test`
 - Run with IEx: `iex -S mix phx.server`
 - Format code: `mix format`
+- Pre-commit checks: `mix precommit`
+
+## Contributing
+
+See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for development workflow and guidelines.
+
+## CI/CD
+
+This project uses GitHub Actions for continuous integration and deployment. See [CI.md](.github/CI.md) for details on:
+- Automated testing and security audits
+- Release pipeline
+- Running CI checks locally
 
 ## Deployment
 

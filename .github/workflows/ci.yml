@@ -1,0 +1,157 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  MIX_ENV: test
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Elixir ${{matrix.elixir}} OTP ${{matrix.otp}})
+    runs-on: ubuntu-22.04
+    
+    strategy:
+      matrix:
+        elixir: ['1.18', '1.19']
+        otp: ['27', '28']
+    
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: it_takes_a_village_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+      
+      - name: Cache dependencies
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-otp${{ matrix.otp }}-elixir${{ matrix.elixir }}-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-otp${{ matrix.otp }}-elixir${{ matrix.elixir }}-
+      
+      - name: Install dependencies
+        run: mix deps.get
+      
+      - name: Check for unused dependencies
+        run: mix deps.unlock --check-unused
+      
+      - name: Compile dependencies
+        run: mix deps.compile
+      
+      - name: Check code formatting
+        run: mix format --check-formatted
+      
+      - name: Compile application (warnings as errors)
+        run: mix compile --warning-as-errors
+      
+      - name: Setup test database
+        run: mix ecto.test.reset
+      
+      - name: Run tests
+        run: mix test --warnings-as-errors
+  
+  assets:
+    name: Assets & Static Analysis
+    runs-on: ubuntu-22.04
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.19'
+          otp-version: '28'
+      
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-assets-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-assets-
+      
+      - name: Install Elixir dependencies
+        run: mix deps.get
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '25'
+          cache: 'npm'
+          cache-dependency-path: assets/package-lock.json
+      
+      - name: Install Node dependencies
+        run: npm ci --prefix assets
+      
+      - name: Setup assets
+        run: mix assets.setup
+      
+      - name: Build assets
+        run: mix assets.build
+      
+      - name: Build production assets
+        run: mix assets.deploy
+  
+  security:
+    name: Security Audit
+    runs-on: ubuntu-22.04
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.19'
+          otp-version: '28'
+      
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-security-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-security-
+      
+      - name: Install dependencies
+        run: mix deps.get
+      
+      - name: Check for security vulnerabilities
+        run: mix deps.audit
+

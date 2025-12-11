@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create Release
+    runs-on: ubuntu-22.04
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.19'
+          otp-version: '28'
+      
+      - name: Install dependencies
+        run: mix deps.get --only prod
+      
+      - name: Compile for production
+        env:
+          MIX_ENV: prod
+        run: mix compile
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '25'
+          cache: 'npm'
+          cache-dependency-path: assets/package-lock.json
+      
+      - name: Install Node dependencies
+        run: npm ci --prefix assets
+      
+      - name: Setup production assets
+        env:
+          MIX_ENV: prod
+        run: mix assets.setup
+      
+      - name: Deploy production assets
+        env:
+          MIX_ENV: prod
+        run: mix assets.deploy
+      
+      - name: Extract version from tag
+        id: get_version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+      
+      - name: Create GitHub Release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ github.ref }}
+          release_name: Release ${{ steps.get_version.outputs.VERSION }}
+          draft: false
+          prerelease: false
+          body: |
+            Release version ${{ steps.get_version.outputs.VERSION }}
+            
+            ## Deployment
+            To deploy this release, use:
+            ```bash
+            git fetch --tags
+            git checkout v${{ steps.get_version.outputs.VERSION }}
+            mix deps.get --only prod
+            MIX_ENV=prod mix compile
+            MIX_ENV=prod mix assets.deploy
+            MIX_ENV=prod mix ecto.migrate
+            MIX_ENV=prod mix phx.server
+            ```
+

@@ -5,7 +5,7 @@ defmodule ItTakesAVillage.MixProject do
     [
       app: :it_takes_a_village,
       version: "0.1.0",
-      elixir: "~> 1.15",
+      elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
@@ -69,7 +69,8 @@ defmodule ItTakesAVillage.MixProject do
       {:joken, "~> 2.6"},
       {:joken_jwks, "~> 1.6"},
       {:hackney, "~> 1.18"},
-      {:dotenvy, "~> 0.8"}
+      {:dotenvy, "~> 0.8"},
+      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
     ]
   end
 
@@ -84,6 +85,8 @@ defmodule ItTakesAVillage.MixProject do
       setup: ["deps.get", "ecto.setup", "assets.setup", "assets.build"],
       "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
+      # Test database reset without seeds (used in CI to prevent seed/fixture conflicts)
+      "ecto.test.reset": ["ecto.drop --quiet", "ecto.create --quiet", "ecto.migrate --quiet"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind it_takes_a_village", "esbuild it_takes_a_village"],
