@@ -3,28 +3,40 @@ defmodule ItTakesAVillageWeb.AuthController do
 
   @doc """
   Shows the login page with Clerk's sign-in component.
+  Accepts a 'next' query parameter for post-login redirect.
   """
-  def login(conn, _params) do
-    # If already signed in, redirect to return_to or default path
+  def login(conn, params) do
+    # If already signed in, redirect to next or default path
     if conn.assigns[:current_user] do
-      redirect_after_login(conn)
+      redirect_path = validate_redirect_path(Map.get(params, "next", "/app"))
+      redirect(conn, to: redirect_path)
     else
       render(conn, :login)
     end
   end
 
-  defp redirect_after_login(conn) do
-    case get_session(conn, "return_to") do
-      nil ->
-        # Default redirect path after login
-        redirect(conn, to: ~p"/app")
+  # Validates that the redirect path is safe (prevents open redirect vulnerabilities)
+  defp validate_redirect_path(path) when is_binary(path) do
+    cond do
+      # Must start with /
+      not String.starts_with?(path, "/") ->
+        "/app"
 
-      return_to ->
-        conn
-        |> put_session("return_to", nil)
-        |> redirect(to: return_to)
+      # Must not be a protocol-relative URL (//evil.com)
+      String.starts_with?(path, "//") ->
+        "/app"
+
+      # Must not contain :// (https://evil.com)
+      String.contains?(path, "://") ->
+        "/app"
+
+      # Valid relative path
+      true ->
+        path
     end
   end
+
+  defp validate_redirect_path(_), do: "/app"
 
   @doc """
   Renders a page that triggers Clerk's client-side signout,
@@ -32,6 +44,16 @@ defmodule ItTakesAVillageWeb.AuthController do
   """
   def signout(conn, _params) do
     render(conn, :signout)
+  end
+
+  @doc """
+  Handles the redirect after Clerk authentication completes.
+  Validates the 'next' parameter and passes a safe redirect path to the template.
+  """
+  def auth_complete(conn, params) do
+    # Validate the next parameter server-side (never trust client-side validation)
+    safe_redirect_path = validate_redirect_path(Map.get(params, "next", "/app"))
+    render(conn, :auth_complete, redirect_path: safe_redirect_path)
   end
 
   @doc """

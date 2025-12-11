@@ -14,10 +14,10 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
   def call(conn, _opts) do
     case get_token(conn) do
       nil ->
+        # Redirect to login with next parameter
+        next_path = conn.request_path
         conn
-        |> maybe_store_return_to()
-        |> Controller.put_flash(:error, "Please sign in to continue")
-        |> Controller.redirect(to: "/login")
+        |> Controller.redirect(to: "/login?next=#{URI.encode_www_form(next_path)}")
         |> halt()
 
       token ->
@@ -32,7 +32,6 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
                 |> put_session("clerk_user_id", user.id)
                 |> assign(:current_user, user)
                 |> assign(:clerk_claims, claims)
-                |> maybe_redirect_after_login()
 
               nil ->
                 case Accounts.create_or_update_user_from_clerk(claims) do
@@ -43,7 +42,6 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
                     |> put_session("clerk_user_id", user.id)
                     |> assign(:current_user, user)
                     |> assign(:clerk_claims, claims)
-                    |> maybe_redirect_after_login()
 
                   {:error, reason} ->
                     # Handle Clerk API errors gracefully, by redirecting to the login page
@@ -67,34 +65,12 @@ defmodule ItTakesAVillageWeb.Plugs.ClerkAuth do
               "Clerk JWT validation failed for #{conn.request_path}: #{inspect(reason)} (token: #{token_preview})"
             )
 
+            # Redirect to login with next parameter
+            next_path = conn.request_path
             conn
-            |> maybe_store_return_to()
-            |> Controller.put_flash(:error, "Your session has expired. Please sign in again.")
-            |> Controller.redirect(to: "/login")
+            |> Controller.redirect(to: "/login?next=#{URI.encode_www_form(next_path)}")
             |> halt()
         end
-    end
-  end
-
-  defp maybe_store_return_to(conn) do
-    # Only store return_to for GET requests that aren't already the login page
-    if conn.method == "GET" && conn.request_path != "/login" do
-      put_session(conn, "return_to", conn.request_path)
-    else
-      conn
-    end
-  end
-
-  defp maybe_redirect_after_login(conn) do
-    case get_session(conn, "return_to") do
-      nil ->
-        conn
-
-      return_to ->
-        conn
-        |> put_session("return_to", nil)
-        |> Controller.redirect(to: return_to)
-        |> halt()
     end
   end
 

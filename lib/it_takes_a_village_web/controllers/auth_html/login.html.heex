@@ -40,9 +40,15 @@
         // Hide the loading skeleton
         document.getElementById('clerk-signin').style.display = 'flex';
 
-        // Mount the sign-in component with automatic redirect
+        // Get the 'next' parameter from URL if present
+        const urlParams = new URLSearchParams(window.location.search);
+        const nextPath = urlParams.get('next') || '/app';
+        const redirectUrl = `/auth/complete?next=${encodeURIComponent(nextPath)}`;
+
+        // Mount the sign-in component with redirect to auth complete page
         window.Clerk.mountSignIn(document.getElementById('clerk-signin'), {
-          signInFallbackRedirectUrl: '/app',
+          signInFallbackRedirectUrl: redirectUrl,
+          signUpFallbackRedirectUrl: redirectUrl,
           appearance: {
             elements: {
               rootBox: 'mx-auto w-[390px]',

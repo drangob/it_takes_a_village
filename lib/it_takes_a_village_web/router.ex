@@ -24,6 +24,7 @@ defmodule ItTakesAVillageWeb.Router do
 
     # Auth routes (no auth required)
     get "/login", AuthController, :login
+    get "/auth/complete", AuthController, :auth_complete
     get "/auth/signout", AuthController, :signout
     get "/auth/signout/complete", AuthController, :signout_complete
 

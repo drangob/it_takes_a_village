@@ -41,11 +41,12 @@ defmodule ItTakesAVillageWeb.LiveAuth do
     if socket.assigns.current_user do
       {:cont, socket}
     else
-      socket =
-        socket
-        |> put_flash(:error, "You must be signed in to access this page.")
-        |> redirect(to: "/login")
-
+      # Redirect to login with /app as the next destination.
+      # Note: The ClerkAuth plug (which runs before LiveView mounts) typically handles
+      # unauthenticated redirects with the actual request path in the ?next= parameter.
+      # This LiveView hook serves as a safety net for edge cases and defaults to /app
+      # since all authenticated LiveViews are under that scope anyway.
+      socket = redirect(socket, to: "/login?next=/app")
       {:halt, socket}
     end
   end
