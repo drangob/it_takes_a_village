@@ -34,7 +34,7 @@ defmodule ItTakesAVillageWeb.Family.ListLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <.page max_width={:four_xl}>
+    <.page max_width={:two_xl}>
       <div class="mb-8">
         <.page_header title="Your Families">
           <:actions>
@@ -62,13 +62,9 @@ defmodule ItTakesAVillageWeb.Family.ListLive do
           <.card_link
             :for={family <- @families}
             navigate={~p"/app/families/#{family.id}"}
-            body_class={["flex-row", "items-center", "justify-between"]}
+            title={family.name}
+            subtitle={"#{length(family.groups)} group(s)"}
           >
-            <div>
-              <h2 class="card-title">{family.name}</h2>
-              <p class="text-base-content/70 text-sm">{length(family.groups)} group(s)</p>
-            </div>
-            <.icon name="hero-chevron-right" class="size-6 text-base-content/50" />
           </.card_link>
         </div>
       <% end %>

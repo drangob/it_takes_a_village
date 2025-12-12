@@ -20,29 +20,18 @@ defmodule ItTakesAVillageWeb.HomeLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="max-w-2xl mx-auto">
-      <div class="text-center mb-8">
-        <h1 class="text-3xl font-bold mb-2">Rate Names</h1>
-        <p class="text-base-content/70">Choose a family to start rating names</p>
-      </div>
+    <.page max_width={:two_xl} class="flex flex-col gap-8">
+      <.page_header title="Rate Names" subtitle="Choose a family to start rating names" />
 
       <div class="grid gap-4">
-        <.link
+        <.card_link
           :for={family <- @families}
           navigate={~p"/app/families/#{family.id}/rate"}
-          class="card bg-base-200 shadow-lg hover:shadow-xl hover:bg-base-300 transition-all cursor-pointer"
+          title={family.name}
         >
-          <div class="card-body flex-row items-center justify-between">
-            <div>
-              <h2 class="card-title">{family.name}</h2>
-            </div>
-            <div class="flex items-center gap-2 text-secondary">
-              <.icon name="hero-chevron-right" class="size-5" />
-            </div>
-          </div>
-        </.link>
+        </.card_link>
       </div>
-    </div>
+    </.page>
     """
   end
 end

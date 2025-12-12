@@ -59,21 +59,39 @@ defmodule ItTakesAVillageWeb.UIComponents do
   end
 
   attr :navigate, :string, required: true
+  attr :title, :any, required: true
+  attr :subtitle, :any, default: nil
   attr :class, :any, default: []
   attr :body_class, :any, default: []
-  slot :inner_block, required: true
+  attr :right_icon, :string, default: "hero-chevron-right"
+  attr :right_icon_class, :any, default: ["size-5", "text-secondary"]
+  slot :right
+  slot :inner_block
 
   def card_link(assigns) do
     ~H"""
     <.link
       navigate={@navigate}
       class={[
-        "card bg-base-200 shadow-lg hover:shadow-xl transition-shadow cursor-pointer",
+        "card bg-base-200 shadow-lg hover:shadow-xl hover:bg-base-300 transition-all cursor-pointer",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary/40",
         @class
       ]}
     >
-      <div class={["card-body", @body_class]}>
-        {render_slot(@inner_block)}
+      <div class={["card-body flex-row items-center justify-between gap-4", @body_class]}>
+        <div class="min-w-0">
+          <h2 class="card-title truncate">{@title}</h2>
+          <p :if={not is_nil(@subtitle)} class="text-base-content/70 text-sm truncate">{@subtitle}</p>
+          {render_slot(@inner_block)}
+        </div>
+
+        <div class="flex-none">
+          <%= if @right != [] do %>
+            {render_slot(@right)}
+          <% else %>
+            <.icon name={@right_icon} class={@right_icon_class} />
+          <% end %>
+        </div>
       </div>
     </.link>
     """

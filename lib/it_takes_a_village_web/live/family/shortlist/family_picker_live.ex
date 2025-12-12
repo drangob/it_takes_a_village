@@ -31,17 +31,17 @@ defmodule ItTakesAVillageWeb.Family.Shortlist.FamilyPickerLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="max-w-3xl mx-auto space-y-6">
-      <h1 class="text-3xl font-bold tracking-tight">Family Picker</h1>
+    <.page max_width={:two_xl} class="flex flex-col gap-8">
+      <.page_header title="Shortlist" subtitle="Choose a family to view the shortlist" />
       <div class="grid gap-4">
         <.card_link
           :for={family <- @families}
           navigate={~p"/app/families/#{family.id}/shortlist"}
+          title={family.name}
         >
-          <h2 class="card-title">{family.name}</h2>
         </.card_link>
       </div>
-    </div>
+    </.page>
     """
   end
 end
