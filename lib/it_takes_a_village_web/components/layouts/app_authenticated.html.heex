@@ -8,7 +8,9 @@
 
       _ ->
         nil
-    end %>
+    end
+
+  nav_section = Map.get(assigns, :nav_section) %>
 
   <%!-- Reserved header bar --%>
   <header class="fixed top-0 right-0 left-0 lg:left-64 z-40 h-16 bg-base-100/90 backdrop-blur">
@@ -63,27 +65,39 @@
     <div class="flex flex-col h-full">
       <%!-- Navigation --%>
       <nav class="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
-        <a
-          href={~p"/app"}
-          class={"flex items-center gap-3 px-4 py-3 rounded-lg transition #{if @socket.view in [ItTakesAVillageWeb.HomeLive, ItTakesAVillageWeb.Family.RateLive], do: "bg-secondary text-secondary-content", else: "hover:bg-base-300"}"}
+        <.link
+          navigate={~p"/app/family/rate"}
+          class={[
+            "flex items-center gap-3 px-4 py-3 rounded-lg transition",
+            nav_section == :rate && "bg-secondary text-secondary-content",
+            nav_section != :rate && "hover:bg-base-300"
+          ]}
         >
           <.icon name="hero-heart" class="size-5" />
           <span>Rate Names</span>
-        </a>
-        <a
-          href={~p"/app/families"}
-          class={"flex items-center gap-3 px-4 py-3 rounded-lg transition #{if @socket.view in [ItTakesAVillageWeb.Family.ListLive, ItTakesAVillageWeb.Family.ShowLive], do: "bg-secondary text-secondary-content", else: "hover:bg-base-300"}"}
+        </.link>
+        <.link
+          navigate={~p"/app/family"}
+          class={[
+            "flex items-center gap-3 px-4 py-3 rounded-lg transition",
+            nav_section == :family && "bg-secondary text-secondary-content",
+            nav_section != :family && "hover:bg-base-300"
+          ]}
         >
           <.icon name="hero-users" class="size-5" />
           <span>Family</span>
-        </a>
-        <a
-          href={~p"/app/families/shortlist"}
-          class={"flex items-center gap-3 px-4 py-3 rounded-lg transition #{if @socket.view in [ItTakesAVillageWeb.Family.Shortlist.FamilyPickerLive, ItTakesAVillageWeb.Family.Shortlist.ShortlistLive], do: "bg-secondary text-secondary-content", else: "hover:bg-base-300"}"}
+        </.link>
+        <.link
+          navigate={~p"/app/family/shortlist"}
+          class={[
+            "flex items-center gap-3 px-4 py-3 rounded-lg transition",
+            nav_section == :shortlist && "bg-secondary text-secondary-content",
+            nav_section != :shortlist && "hover:bg-base-300"
+          ]}
         >
           <.icon name="hero-list-bullet" class="size-5" />
           <span>Shortlist</span>
-        </a>
+        </.link>
       </nav>
 
       <%!-- Theme toggle --%>
@@ -131,11 +145,6 @@
             class="absolute bottom-full left-0 mb-2 menu p-2 shadow-lg bg-base-100 rounded-3xl g w-52"
             style="display: none;"
           >
-            <li>
-              <a href={~p"/app/families/new"}>
-                <.icon name="hero-plus" class="size-5" /> Create new family
-              </a>
-            </li>
             <li>
               <a href="/auth/signout" class="text-error">
                 <.icon name="hero-arrow-right-on-rectangle" class="size-5" /> Logout

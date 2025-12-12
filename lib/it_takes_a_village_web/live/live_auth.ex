@@ -10,7 +10,7 @@ defmodule ItTakesAVillageWeb.LiveAuth do
 
       live_session :authenticated_app,
         on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_user} do
-        live "/", HomeLive, :index
+        live "/", Family.PickerLive, :rate
       end
 
   ## Available hooks
@@ -62,6 +62,11 @@ defmodule ItTakesAVillageWeb.LiveAuth do
         {:halt, redirect(socket, to: "/app/onboarding")}
 
       true ->
+        socket =
+          assign_new(socket, :has_multiple_families?, fn ->
+            ItTakesAVillage.Families.user_has_multiple_families?(socket.assigns.current_user)
+          end)
+
         {:cont, socket}
     end
   end

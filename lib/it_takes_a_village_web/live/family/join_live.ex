@@ -51,8 +51,8 @@ defmodule ItTakesAVillageWeb.Family.JoinLive do
               <h1 class="card-title text-2xl mt-4">Invalid Invite</h1>
               <p class="text-base-content/70">{@error}</p>
               <div class="card-actions mt-4">
-                <.link navigate={~p"/app/families"} class="btn btn-primary">
-                  Go to Your Families
+                <.link navigate={~p"/app/family"} class="btn btn-primary">
+                  Go to Family Picker
                 </.link>
               </div>
             </div>

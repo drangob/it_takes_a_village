@@ -59,15 +59,22 @@ defmodule ItTakesAVillageWeb.Router do
     pipe_through [:browser, :require_authenticated_user]
 
     live_session :authenticated_app,
-      on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_with_family},
+      on_mount: [
+        {ItTakesAVillageWeb.LiveAuth, :require_authenticated_with_family},
+        {ItTakesAVillageWeb.LiveNav, :default}
+      ],
       layout: {ItTakesAVillageWeb.Layouts, :app_authenticated} do
-      live "/", HomeLive, :index
-      live "/families", Family.ListLive, :index
-      live "/families/new", Family.ListLive, :new
-      live "/families/shortlist", Family.Shortlist.FamilyPickerLive, :index
-      live "/families/:id", Family.ShowLive, :show
+      live "/", Family.PickerLive, :rate
+
+      # Family picker entrypoints (auto-redirect when user has one family)
+      live "/family", Family.PickerLive, :details
+      live "/family/rate", Family.PickerLive, :rate
+      live "/family/shortlist", Family.PickerLive, :shortlist
+
+      # Canonical family routes
+      live "/families/:id", Family.DetailsLive, :index
       live "/families/:id/rate", Family.RateLive, :index
-      live "/families/:id/shortlist", Family.Shortlist.ShortlistLive, :index
+      live "/families/:id/shortlist", Family.ShortlistLive, :index
     end
   end
 

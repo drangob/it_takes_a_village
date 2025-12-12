@@ -67,6 +67,23 @@ defmodule ItTakesAVillage.Families do
   end
 
   @doc """
+  Returns true if the user belongs to more than one family.
+
+  This is used for UI concerns like showing a "back to family picker" button without
+  loading the full family list.
+  """
+  def user_has_multiple_families?(user) do
+    FamilyMembership
+    |> join(:inner, [m], g in FamilyGroup, on: m.family_group_id == g.id)
+    |> where([m, g], m.user_id == ^user.id)
+    |> select([m, g], g.family_id)
+    |> distinct(true)
+    |> limit(2)
+    |> Repo.all()
+    |> length() > 1
+  end
+
+  @doc """
   Deletes a family if the user is a parent and is the sole remaining member.
   """
   def delete_family(user, family) do

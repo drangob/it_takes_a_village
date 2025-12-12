@@ -1,4 +1,4 @@
-defmodule ItTakesAVillageWeb.Family.ShowLive do
+defmodule ItTakesAVillageWeb.Family.DetailsLive do
   use ItTakesAVillageWeb, :live_view
 
   alias ItTakesAVillage.Families
@@ -74,13 +74,12 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
       {:ok,
        socket
        |> put_flash(:error, "You are not a member of this family")
-       |> push_navigate(to: ~p"/app/families")}
+       |> push_navigate(to: ~p"/app/family")}
     else
       is_parent = membership.family_group.is_parent_group
       group_form = to_form(%{"name" => "", "score_threshold" => "50"}, as: :group)
-      families = Families.list_user_families(user)
-      has_multiple_families = length(families) > 1
-      back_button = if has_multiple_families, do: {"families", ~p"/app/families"}, else: nil
+      has_multiple_families = socket.assigns.has_multiple_families?
+      back_button = if has_multiple_families, do: {"families", ~p"/app/family"}, else: nil
 
       {:ok,
        assign(socket,
@@ -379,7 +378,7 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
         {:noreply,
          socket
          |> put_flash(:info, "You have left the family")
-         |> push_navigate(to: ~p"/app/families")}
+         |> push_navigate(to: ~p"/app/family")}
 
       {:error, :last_member} ->
         {:noreply,
@@ -408,7 +407,7 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
         {:noreply,
          socket
          |> put_flash(:info, "Family deleted successfully")
-         |> push_navigate(to: ~p"/app/families")}
+         |> push_navigate(to: ~p"/app/family")}
 
       {:error, :not_a_parent} ->
         {:noreply, put_flash(socket, :error, "Only parents can delete the family")}

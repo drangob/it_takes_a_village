@@ -24,7 +24,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   defp setup_rating(socket, nil) do
     socket
     |> put_flash(:error, "You are not a member of this family")
-    |> push_navigate(to: ~p"/app/families")
+    |> push_navigate(to: ~p"/app/family/rate")
   end
 
   defp setup_rating(socket, membership) do
@@ -55,18 +55,11 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     end
   end
 
-  defp maybe_assign_back_button(%{assigns: %{current_user: user}} = socket) do
-    families = Families.list_user_families(user)
-    maybe_assign_back_button(socket, families)
+  defp maybe_assign_back_button(%{assigns: %{has_multiple_families?: true}} = socket) do
+    assign(socket, back_button: {"family picker", ~p"/app/family/rate"})
   end
 
-  defp maybe_assign_back_button(socket, families) when length(families) > 1 do
-    assign(socket, back_button: {"family picker", ~p"/app/families"})
-  end
-
-  defp maybe_assign_back_button(socket, _families) do
-    socket
-  end
+  defp maybe_assign_back_button(socket), do: socket
 
   defp assign_rating_state(socket) do
     %{family: family, membership: membership, skipped_ids: skipped_ids} = socket.assigns

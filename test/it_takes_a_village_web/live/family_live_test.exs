@@ -3,8 +3,8 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
 
   import Phoenix.LiveViewTest
 
-  describe "ListLive" do
-    test "renders family list", %{conn: conn} do
+  describe "PickerLive" do
+    test "routing /app uses the rate picker (multi-family renders picker page)", %{conn: conn} do
       user = user_fixture()
       _family = family_fixture(user, %{name: "Smith Family"})
       _family2 = family_fixture(user, %{name: "Jones Family"})
@@ -12,11 +12,26 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       {:ok, view, _html} =
         conn
         |> log_in_user(user)
-        |> live(~p"/app/families")
+        |> live(~p"/app")
 
-      assert has_element?(view, "h1", "Your Families")
-      assert has_element?(view, "h2", "Smith Family")
-      assert has_element?(view, "h2", "Jones Family")
+      assert has_element?(view, "h1", "Rate names")
+      assert has_element?(view, "a", "Smith Family")
+      assert has_element?(view, "a", "Jones Family")
+    end
+
+    test "renders family picker", %{conn: conn} do
+      user = user_fixture()
+      _family = family_fixture(user, %{name: "Smith Family"})
+      _family2 = family_fixture(user, %{name: "Jones Family"})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/family")
+
+      assert has_element?(view, "h1", "Family")
+      assert has_element?(view, "a", "Smith Family")
+      assert has_element?(view, "a", "Jones Family")
     end
 
     test "redirects to family detail with single family", %{conn: conn} do
@@ -25,7 +40,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
 
       conn = log_in_user(conn, user)
 
-      assert {:error, {:live_redirect, %{to: path}}} = live(conn, ~p"/app/families")
+      assert {:error, {:live_redirect, %{to: path}}} = live(conn, ~p"/app/family")
       assert path == ~p"/app/families/#{family.id}"
     end
 
@@ -34,11 +49,36 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
 
       conn = log_in_user(conn, user)
 
-      assert {:error, {:redirect, %{to: "/app/onboarding"}}} = live(conn, ~p"/app/families")
+      assert {:error, {:redirect, %{to: "/app/onboarding"}}} = live(conn, ~p"/app/family")
+    end
+
+    test "rate picker entrypoint redirects to canonical rate page when user has one family", %{
+      conn: conn
+    } do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      conn = log_in_user(conn, user)
+
+      assert {:error, {:live_redirect, %{to: path}}} = live(conn, ~p"/app/family/rate")
+      assert path == ~p"/app/families/#{family.id}/rate"
+    end
+
+    test "shortlist picker entrypoint redirects to canonical shortlist page when user has one family",
+         %{
+           conn: conn
+         } do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      conn = log_in_user(conn, user)
+
+      assert {:error, {:live_redirect, %{to: path}}} = live(conn, ~p"/app/family/shortlist")
+      assert path == ~p"/app/families/#{family.id}/shortlist"
     end
   end
 
-  describe "ShowLive" do
+  describe "DetailsLive" do
     test "renders family details for members", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user, %{name: "Test Family"})
@@ -109,6 +149,33 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert has_element?(view, "button", "Rate & Next")
     end
 
+    test "shows back button when user has multiple families", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      _family2 = family_fixture(user)
+      _name = name_fixture(%{name: "TestName"})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      assert has_element?(view, "a", "Back to family picker")
+    end
+
+    test "does not show back button when user has a single family", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      _name = name_fixture(%{name: "TestName"})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      refute has_element?(view, "a", "Back to family picker")
+    end
+
     test "shows completion when no names left", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
@@ -120,6 +187,20 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> live(~p"/app/families/#{family.id}/rate")
 
       assert has_element?(view, "h2", "All done!")
+    end
+  end
+
+  describe "ShortlistLive" do
+    test "renders shortlist page for members", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/shortlist")
+
+      assert has_element?(view, "h1", "Approved names shortlist")
     end
   end
 

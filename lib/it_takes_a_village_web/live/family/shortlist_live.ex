@@ -1,4 +1,4 @@
-defmodule ItTakesAVillageWeb.Family.Shortlist.ShortlistLive do
+defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   use ItTakesAVillageWeb, :live_view
 
   alias ItTakesAVillage.Families
@@ -20,7 +20,7 @@ defmodule ItTakesAVillageWeb.Family.Shortlist.ShortlistLive do
   defp setup_page(socket, nil) do
     socket
     |> put_flash(:error, "You are not a member of this family")
-    |> push_navigate(to: ~p"/app/families")
+    |> push_navigate(to: ~p"/app/family/shortlist")
   end
 
   defp setup_page(socket, membership) do
@@ -30,8 +30,14 @@ defmodule ItTakesAVillageWeb.Family.Shortlist.ShortlistLive do
     |> assign(:family, family)
     |> assign(:membership, membership)
     |> assign(:page_title, "Approved names shortlist")
-    |> assign(:back_button, {"family picker", ~p"/app/families/shortlist"})
+    |> maybe_assign_back_button()
   end
+
+  defp maybe_assign_back_button(%{assigns: %{has_multiple_families?: true}} = socket) do
+    assign(socket, back_button: {"family picker", ~p"/app/family/shortlist"})
+  end
+
+  defp maybe_assign_back_button(socket), do: socket
 
   @impl true
   def render(assigns) do
