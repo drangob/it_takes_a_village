@@ -34,64 +34,66 @@ defmodule ItTakesAVillageWeb.Family.ListLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="max-w-4xl mx-auto">
-      <div class="flex items-center justify-between mb-8">
-        <h1 class="text-3xl font-bold">Your Families</h1>
-        <button phx-click="show_modal" class="btn btn-primary">
-          <.icon name="hero-plus" class="size-5" /> New Family
-        </button>
+    <.page max_width={:four_xl}>
+      <div class="mb-8">
+        <.page_header title="Your Families">
+          <:actions>
+            <.action_button phx-click="show_modal" variant={:primary}>
+              <.icon name="hero-plus" class="size-5" /> New Family
+            </.action_button>
+          </:actions>
+        </.page_header>
       </div>
 
       <%= if @families == [] do %>
-        <div class="card bg-base-200 shadow-xl">
-          <div class="card-body items-center text-center py-12">
-            <.icon name="hero-users" class="size-16 text-base-content/30" />
-            <h2 class="card-title mt-4">No families yet</h2>
-            <p class="text-base-content/70">Create your first family to get started.</p>
-            <div class="card-actions mt-4">
-              <button phx-click="show_modal" class="btn btn-primary">Create Family</button>
-            </div>
-          </div>
-        </div>
+        <.card body_class={["items-center", "text-center", "py-12"]}>
+          <.empty_state
+            icon="hero-users"
+            title="No families yet"
+            subtitle="Create your first family to get started."
+          >
+            <:actions>
+              <.action_button phx-click="show_modal" variant={:primary}>Create Family</.action_button>
+            </:actions>
+          </.empty_state>
+        </.card>
       <% else %>
         <div class="grid gap-4">
-          <.link
+          <.card_link
             :for={family <- @families}
             navigate={~p"/app/families/#{family.id}"}
-            class="card bg-base-200 shadow-lg hover:shadow-xl transition-shadow cursor-pointer"
+            body_class={["flex-row", "items-center", "justify-between"]}
           >
-            <div class="card-body flex-row items-center justify-between">
-              <div>
-                <h2 class="card-title">{family.name}</h2>
-                <p class="text-base-content/70 text-sm">{length(family.groups)} group(s)</p>
-              </div>
-              <.icon name="hero-chevron-right" class="size-6 text-base-content/50" />
+            <div>
+              <h2 class="card-title">{family.name}</h2>
+              <p class="text-base-content/70 text-sm">{length(family.groups)} group(s)</p>
             </div>
-          </.link>
+            <.icon name="hero-chevron-right" class="size-6 text-base-content/50" />
+          </.card_link>
         </div>
       <% end %>
-    </div>
+    </.page>
 
     <%= if @show_modal do %>
-      <div class="modal modal-open">
-        <div class="modal-box">
-          <h3 class="font-bold text-lg mb-4">Create New Family</h3>
-          <.form for={@form} id="create-family-form" phx-submit="create_family" class="space-y-4">
-            <.input
-              field={@form[:name]}
-              label="Family Name"
-              placeholder="e.g. The Smith Family"
-              class="input input-bordered w-full"
-            />
+      <.modal id="create-family-modal" title="Create New Family" on_cancel="hide_modal">
+        <.form for={@form} id="create-family-form" phx-submit="create_family" class="space-y-4">
+          <.input
+            field={@form[:name]}
+            label="Family Name"
+            placeholder="e.g. The Smith Family"
+            class="input input-bordered w-full"
+          />
+        </.form>
 
-            <div class="modal-action">
-              <button type="button" phx-click="hide_modal" class="btn btn-ghost">Cancel</button>
-              <button type="submit" class="btn btn-primary">Create</button>
-            </div>
-          </.form>
-        </div>
-        <div class="modal-backdrop" phx-click="hide_modal"></div>
-      </div>
+        <:actions>
+          <.action_button type="button" phx-click="hide_modal" variant={:ghost}>
+            Cancel
+          </.action_button>
+          <.action_button type="submit" form="create-family-form" variant={:primary}>
+            Create
+          </.action_button>
+        </:actions>
+      </.modal>
     <% end %>
     """
   end

@@ -12,51 +12,55 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
 
   defp group_modal(assigns) do
     ~H"""
-    <div class="modal modal-open">
-      <div class="modal-box">
-        <h3 class="font-bold text-lg mb-4">{@title}</h3>
-        <.form for={@form} id={@id} phx-submit={@on_submit} class="space-y-4">
+    <.modal
+      id={@id}
+      title={@title}
+      on_cancel={@on_cancel}
+      actions_class={@show_delete && "justify-between"}
+    >
+      <.form for={@form} id={@id} phx-submit={@on_submit} class="space-y-4">
+        <.input
+          field={@form[:name]}
+          label="Group Name"
+          placeholder="e.g. Grandparents, Friends"
+          class="input input-bordered w-full"
+        />
+        <div>
           <.input
-            field={@form[:name]}
-            label="Group Name"
-            placeholder="e.g. Grandparents, Friends"
+            field={@form[:score_threshold]}
+            type="number"
+            label="Score Threshold (%)"
+            min="0"
+            max="100"
             class="input input-bordered w-full"
           />
-          <div>
-            <.input
-              field={@form[:score_threshold]}
-              type="number"
-              label="Score Threshold (%)"
-              min="0"
-              max="100"
-              class="input input-bordered w-full"
-            />
-            <p class="text-base-content/60 text-sm mt-1">
-              Members will only see names with parent ratings above this percentage.
-            </p>
-          </div>
+          <p class="text-base-content/60 text-sm mt-1">
+            Members will only see names with parent ratings above this percentage.
+          </p>
+        </div>
+      </.form>
 
-          <div class={["modal-action", @show_delete && "justify-between"]}>
-            <button
-              :if={@show_delete}
-              type="button"
-              phx-click="delete_group"
-              data-confirm="Delete this group? All members will be removed."
-              class="btn btn-error btn-outline"
-            >
-              Delete Group
-            </button>
-            <div class="flex gap-2">
-              <button type="button" phx-click={@on_cancel} class="btn btn-ghost">Cancel</button>
-              <button type="submit" class="btn btn-primary">
-                {if @show_delete, do: "Save", else: "Create"}
-              </button>
-            </div>
-          </div>
-        </.form>
-      </div>
-      <div class="modal-backdrop" phx-click={@on_cancel}></div>
-    </div>
+      <:actions>
+        <%= if @show_delete do %>
+          <.action_button
+            type="button"
+            phx-click="delete_group"
+            data-confirm="Delete this group? All members will be removed."
+            variant={:error_outline}
+          >
+            Delete Group
+          </.action_button>
+        <% end %>
+        <div class="flex gap-2">
+          <.action_button type="button" phx-click={@on_cancel} variant={:ghost}>
+            Cancel
+          </.action_button>
+          <.action_button type="submit" form={@id} variant={:primary}>
+            {if @show_delete, do: "Save", else: "Create"}
+          </.action_button>
+        </div>
+      </:actions>
+    </.modal>
     """
   end
 
@@ -97,140 +101,136 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="max-w-6xl mx-auto">
+    <.page max_width={:six_xl}>
       <div class="mb-8">
-        <h1 class="text-3xl font-bold">{@family.name}</h1>
+        <.page_header title={@family.name} />
       </div>
 
-      <div class="card bg-base-200 shadow-xl">
-        <div class="card-body">
-          <div class="flex items-center justify-between mb-4">
-            <h2 class="card-title">Groups</h2>
-            <%= if @is_parent do %>
-              <button phx-click="show_group_modal" class="btn btn-sm btn-primary">
-                <.icon name="hero-plus" class="size-4" /> Add Group
-              </button>
-            <% end %>
-          </div>
+      <.card>
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="card-title">Groups</h2>
+          <%= if @is_parent do %>
+            <.action_button phx-click="show_group_modal" variant={:primary} size={:sm}>
+              <.icon name="hero-plus" class="size-4" /> Add Group
+            </.action_button>
+          <% end %>
+        </div>
 
-          <div class="space-y-3">
-            <div
-              :for={group <- @family.groups}
-              class={[
-                "p-4 rounded-box border",
-                if(group.is_parent_group,
-                  do: "bg-primary/10 border-primary/30",
-                  else: "bg-base-300 border-base-content/10"
-                )
-              ]}
-            >
-              <div class="flex items-center justify-between">
-                <div>
-                  <h3 class="font-semibold flex items-center gap-2">
-                    {group.name}
-                    <%= if group.is_parent_group do %>
-                      <span class="badge badge-primary badge-sm">Primary</span>
-                    <% end %>
-                  </h3>
-                  <p class="text-base-content/60 text-sm mt-1">
-                    {length(group.memberships)} member(s)
-                    <%= if @is_parent and not group.is_parent_group do %>
-                      · {group.score_threshold}% threshold
-                    <% end %>
-                  </p>
-                </div>
-                <%= if @is_parent do %>
-                  <div class="flex items-center gap-1">
-                    <%= unless group.is_parent_group do %>
-                      <button
-                        phx-click="edit_group"
-                        phx-value-id={group.id}
-                        class="btn btn-ghost btn-sm btn-circle"
-                        title="Edit group"
-                      >
-                        <.icon name="hero-pencil" class="size-4" />
-                      </button>
-                    <% end %>
-                    <button
-                      phx-click="copy_invite_link"
-                      phx-value-token={group.invite_token}
-                      class="btn btn-ghost btn-sm btn-circle"
-                      title="Copy invite link"
-                    >
-                      <.icon name="hero-link" class="size-5" />
-                    </button>
-                  </div>
-                <% end %>
+        <div class="space-y-3">
+          <div
+            :for={group <- @family.groups}
+            class={[
+              "p-4 rounded-box border",
+              if(group.is_parent_group,
+                do: "bg-primary/10 border-primary/30",
+                else: "bg-base-300 border-base-content/10"
+              )
+            ]}
+          >
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="font-semibold flex items-center gap-2">
+                  {group.name}
+                  <%= if group.is_parent_group do %>
+                    <span class="badge badge-primary badge-sm">Primary</span>
+                  <% end %>
+                </h3>
+                <p class="text-base-content/60 text-sm mt-1">
+                  {length(group.memberships)} member(s)
+                  <%= if @is_parent and not group.is_parent_group do %>
+                    · {group.score_threshold}% threshold
+                  <% end %>
+                </p>
               </div>
-
-              <%= if @is_parent and length(group.memberships) > 0 do %>
-                <div class="mt-3 pt-3 border-t border-base-content/10">
-                  <div class="flex flex-wrap gap-2">
-                    <span :for={m <- group.memberships} class="badge badge-neutral gap-1 pr-1">
-                      {m.user.name || m.user.email}
-                      <%= if m.user_id != @current_user.id do %>
-                        <button
-                          phx-click="kick_member"
-                          phx-value-id={m.id}
-                          data-confirm={"Remove #{m.user.name || m.user.email} from #{group.name}?"}
-                          class="btn btn-ghost btn-xs btn-circle"
-                          title="Remove member"
-                        >
-                          <.icon name="hero-x-mark" class="size-3" />
-                        </button>
-                      <% end %>
-                    </span>
-                  </div>
+              <%= if @is_parent do %>
+                <div class="flex items-center gap-1">
+                  <%= unless group.is_parent_group do %>
+                    <.icon_button
+                      phx-click="edit_group"
+                      phx-value-id={group.id}
+                      class="btn-sm"
+                      title="Edit group"
+                    >
+                      <.icon name="hero-pencil" class="size-4" />
+                    </.icon_button>
+                  <% end %>
+                  <.icon_button
+                    phx-click="copy_invite_link"
+                    phx-value-token={group.invite_token}
+                    class="btn-sm"
+                    title="Copy invite link"
+                  >
+                    <.icon name="hero-link" class="size-5" />
+                  </.icon_button>
                 </div>
               <% end %>
             </div>
-          </div>
-        </div>
-      </div>
 
-      <div class="card bg-error/10 border border-error/30 mt-8">
-        <div class="card-body">
-          <h2 class="card-title text-error">Danger Zone</h2>
-          <div class="space-y-4">
-            <div class="flex items-center justify-between">
-              <div>
-                <p>Leave this family</p>
-                <p class="text-base-content/60 text-sm">
-                  You will no longer have access to this family's names and ratings.
-                </p>
-              </div>
-              <button
-                phx-click="leave_family"
-                data-confirm="Are you sure you want to leave this family?"
-                class="btn btn-outline btn-error"
-              >
-                Leave Family
-              </button>
-            </div>
-
-            <%= if @is_parent do %>
-              <div class="border-t border-error/30 pt-4">
-                <div class="flex items-center justify-between">
-                  <div>
-                    <p>Delete this family</p>
-                    <p class="text-base-content/60 text-sm">
-                      You can only delete if you're the sole remaining member.
-                    </p>
-                  </div>
-                  <button
-                    phx-click="delete_family"
-                    data-confirm="Are you sure you want to delete this family? This cannot be undone."
-                    class="btn btn-error"
-                  >
-                    Delete Family
-                  </button>
+            <%= if @is_parent and length(group.memberships) > 0 do %>
+              <div class="mt-3 pt-3 border-t border-base-content/10">
+                <div class="flex flex-wrap gap-2">
+                  <span :for={m <- group.memberships} class="badge badge-neutral gap-1 pr-1">
+                    {m.user.name || m.user.email}
+                    <%= if m.user_id != @current_user.id do %>
+                      <.icon_button
+                        phx-click="kick_member"
+                        phx-value-id={m.id}
+                        data-confirm={"Remove #{m.user.name || m.user.email} from #{group.name}?"}
+                        class="btn-xs"
+                        title="Remove member"
+                      >
+                        <.icon name="hero-x-mark" class="size-3" />
+                      </.icon_button>
+                    <% end %>
+                  </span>
                 </div>
               </div>
             <% end %>
           </div>
         </div>
-      </div>
-    </div>
+      </.card>
+
+      <.card variant={:danger} class="mt-8">
+        <h2 class="card-title text-error">Danger Zone</h2>
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <p>Leave this family</p>
+              <p class="text-base-content/60 text-sm">
+                You will no longer have access to this family's names and ratings.
+              </p>
+            </div>
+            <.action_button
+              phx-click="leave_family"
+              data-confirm="Are you sure you want to leave this family?"
+              variant={:error_outline}
+            >
+              Leave Family
+            </.action_button>
+          </div>
+
+          <%= if @is_parent do %>
+            <div class="border-t border-error/30 pt-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p>Delete this family</p>
+                  <p class="text-base-content/60 text-sm">
+                    You can only delete if you're the sole remaining member.
+                  </p>
+                </div>
+                <.action_button
+                  phx-click="delete_family"
+                  data-confirm="Are you sure you want to delete this family? This cannot be undone."
+                  variant={:error}
+                >
+                  Delete Family
+                </.action_button>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      </.card>
+    </.page>
 
     <.group_modal
       :if={@show_group_modal}

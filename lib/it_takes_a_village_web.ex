@@ -88,6 +88,8 @@ defmodule ItTakesAVillageWeb do
       import ItTakesAVillageWeb.CoreComponents
       # Authentication components
       import ItTakesAVillageWeb.AuthComponents
+      # App-specific shared UI components
+      import ItTakesAVillageWeb.UIComponents
 
       # Common modules used in templates
       alias Phoenix.LiveView.JS

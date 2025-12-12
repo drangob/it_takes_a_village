@@ -103,78 +103,80 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     </div>
 
     <%!-- Name card --%>
-    <div class="card bg-base-200 shadow-xl w-full max-w-sm">
-      <div class="card-body items-center text-center">
-        <%!-- Gender badge --%>
-        <div class="badge badge-outline mb-2">
-          {gender_label(@current_name.gender)}
-        </div>
-
-        <%!-- Name display --%>
-        <h1 class="text-5xl font-bold tracking-tight mb-8">
-          {@current_name.name}
-        </h1>
-
-        <%!-- Score display --%>
-        <div class="text-6xl font-bold text-secondary mb-4">
-          {@score}
-        </div>
-
-        <%!-- Slider --%>
-        <form phx-change="update_score" class="w-full px-4 mb-6">
-          <input
-            type="range"
-            min="0"
-            max="10"
-            value={@score}
-            class="range range-secondary range-lg"
-            name="score"
-          />
-          <div class="flex justify-between text-xs opacity-50 mt-1">
-            <span>0</span>
-            <span>5</span>
-            <span>10</span>
-          </div>
-        </form>
-
-        <%!-- Actions --%>
-        <div class="card-actions w-full">
-          <button type="button" phx-click="submit_rating" class="btn btn-secondary btn-lg flex-1">
-            <.icon name="hero-check" class="size-5" /> Rate & Next
-          </button>
-        </div>
-
-        <button type="button" phx-click="skip_name" class="btn btn-ghost btn-sm mt-2">
-          Skip for now
-        </button>
+    <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]}>
+      <%!-- Gender badge --%>
+      <div class="badge badge-outline mb-2">
+        {gender_label(@current_name.gender)}
       </div>
-    </div>
+
+      <%!-- Name display --%>
+      <h1 class="text-5xl font-bold tracking-tight mb-8">
+        {@current_name.name}
+      </h1>
+
+      <%!-- Score display --%>
+      <div class="text-6xl font-bold text-secondary mb-4">
+        {@score}
+      </div>
+
+      <%!-- Slider --%>
+      <form phx-change="update_score" class="w-full px-4 mb-6">
+        <input
+          type="range"
+          min="0"
+          max="10"
+          value={@score}
+          class="range range-secondary range-lg"
+          name="score"
+        />
+        <div class="flex justify-between text-xs opacity-50 mt-1">
+          <span>0</span>
+          <span>5</span>
+          <span>10</span>
+        </div>
+      </form>
+
+      <%!-- Actions --%>
+      <div class="card-actions w-full">
+        <.action_button
+          type="button"
+          phx-click="submit_rating"
+          variant={:secondary}
+          size={:lg}
+          class="flex-1"
+        >
+          <.icon name="hero-check" class="size-5" /> Rate & Next
+        </.action_button>
+      </div>
+
+      <.action_button type="button" phx-click="skip_name" variant={:ghost} size={:sm} class="mt-2">
+        Skip for now
+      </.action_button>
+    </.card>
     """
   end
 
   defp completion_card(assigns) do
     ~H"""
-    <div class="card bg-base-200 shadow-xl w-full max-w-sm">
-      <div class="card-body items-center text-center">
-        <div class="text-6xl mb-4">🎉</div>
-        <h2 class="card-title text-2xl">All done!</h2>
-        <p class="opacity-70">
-          <%= if @membership.family_group.is_parent_group do %>
-            You've rated all {@total_names} names.
-          <% else %>
-            You've rated all names that meet the threshold for your group.
-            <span class="block mt-2 text-sm">
-              New names will appear automatically when parents approve them.
-            </span>
-          <% end %>
-        </p>
-        <div class="card-actions mt-4">
-          <.link navigate={~p"/app/families/#{@family.id}"} class="btn btn-secondary">
-            View Family
-          </.link>
-        </div>
+    <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]}>
+      <div class="text-6xl mb-4">🎉</div>
+      <h2 class="card-title text-2xl">All done!</h2>
+      <p class="opacity-70">
+        <%= if @membership.family_group.is_parent_group do %>
+          You've rated all {@total_names} names.
+        <% else %>
+          You've rated all names that meet the threshold for your group.
+          <span class="block mt-2 text-sm">
+            New names will appear automatically when parents approve them.
+          </span>
+        <% end %>
+      </p>
+      <div class="card-actions mt-4">
+        <.link navigate={~p"/app/families/#{@family.id}"} class="btn btn-secondary">
+          View Family
+        </.link>
       </div>
-    </div>
+    </.card>
     """
   end
 
