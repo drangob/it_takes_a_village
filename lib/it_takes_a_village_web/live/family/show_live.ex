@@ -42,22 +42,22 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
 
       <:actions>
         <%= if @show_delete do %>
-          <.action_button
+          <.button
             type="button"
             phx-click="delete_group"
             data-confirm="Delete this group? All members will be removed."
-            variant={:error_outline}
+            variant="error_outline"
           >
             Delete Group
-          </.action_button>
+          </.button>
         <% end %>
         <div class="flex gap-2">
-          <.action_button type="button" phx-click={@on_cancel} variant={:ghost}>
+          <.button type="button" phx-click={@on_cancel} variant="ghost">
             Cancel
-          </.action_button>
-          <.action_button type="submit" form={@id} variant={:primary}>
+          </.button>
+          <.button type="submit" form={@id} variant="primary">
             {if @show_delete, do: "Save", else: "Create"}
-          </.action_button>
+          </.button>
         </div>
       </:actions>
     </.modal>
@@ -110,9 +110,9 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
         <div class="flex items-center justify-between mb-4">
           <h2 class="card-title">Groups</h2>
           <%= if @is_parent do %>
-            <.action_button phx-click="show_group_modal" variant={:primary} size={:sm}>
+            <.button phx-click="show_group_modal" variant="primary" size="sm">
               <.icon name="hero-plus" class="size-4" /> Add Group
-            </.action_button>
+            </.button>
           <% end %>
         </div>
 
@@ -145,23 +145,27 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
               <%= if @is_parent do %>
                 <div class="flex items-center gap-1">
                   <%= unless group.is_parent_group do %>
-                    <.icon_button
+                    <.button
+                      icon_only
                       phx-click="edit_group"
                       phx-value-id={group.id}
-                      class="btn-sm"
+                      variant="ghost"
+                      size="sm"
                       title="Edit group"
                     >
                       <.icon name="hero-pencil" class="size-4" />
-                    </.icon_button>
+                    </.button>
                   <% end %>
-                  <.icon_button
+                  <.button
+                    icon_only
                     phx-click="copy_invite_link"
                     phx-value-token={group.invite_token}
-                    class="btn-sm"
+                    variant="ghost"
+                    size="sm"
                     title="Copy invite link"
                   >
                     <.icon name="hero-link" class="size-5" />
-                  </.icon_button>
+                  </.button>
                 </div>
               <% end %>
             </div>
@@ -172,15 +176,17 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
                   <span :for={m <- group.memberships} class="badge badge-neutral gap-1 pr-1">
                     {m.user.name || m.user.email}
                     <%= if m.user_id != @current_user.id do %>
-                      <.icon_button
+                      <.button
+                        icon_only
                         phx-click="kick_member"
                         phx-value-id={m.id}
                         data-confirm={"Remove #{m.user.name || m.user.email} from #{group.name}?"}
+                        variant="ghost"
                         class="btn-xs"
                         title="Remove member"
                       >
                         <.icon name="hero-x-mark" class="size-3" />
-                      </.icon_button>
+                      </.button>
                     <% end %>
                   </span>
                 </div>
@@ -200,13 +206,13 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
                 You will no longer have access to this family's names and ratings.
               </p>
             </div>
-            <.action_button
+            <.button
               phx-click="leave_family"
               data-confirm="Are you sure you want to leave this family?"
-              variant={:error_outline}
+              variant="error_outline"
             >
               Leave Family
-            </.action_button>
+            </.button>
           </div>
 
           <%= if @is_parent do %>
@@ -218,13 +224,13 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
                     You can only delete if you're the sole remaining member.
                   </p>
                 </div>
-                <.action_button
+                <.button
                   phx-click="delete_family"
                   data-confirm="Are you sure you want to delete this family? This cannot be undone."
-                  variant={:error}
+                  variant="error"
                 >
                   Delete Family
-                </.action_button>
+                </.button>
               </div>
             </div>
           <% end %>

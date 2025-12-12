@@ -38,9 +38,9 @@ defmodule ItTakesAVillageWeb.Family.ListLive do
       <div class="mb-8">
         <.page_header title="Your Families">
           <:actions>
-            <.action_button phx-click="show_modal" variant={:primary}>
+            <.button phx-click="show_modal" variant="primary">
               <.icon name="hero-plus" class="size-5" /> New Family
-            </.action_button>
+            </.button>
           </:actions>
         </.page_header>
       </div>
@@ -53,7 +53,7 @@ defmodule ItTakesAVillageWeb.Family.ListLive do
             subtitle="Create your first family to get started."
           >
             <:actions>
-              <.action_button phx-click="show_modal" variant={:primary}>Create Family</.action_button>
+              <.button phx-click="show_modal" variant="primary">Create Family</.button>
             </:actions>
           </.empty_state>
         </.card>
@@ -86,12 +86,12 @@ defmodule ItTakesAVillageWeb.Family.ListLive do
         </.form>
 
         <:actions>
-          <.action_button type="button" phx-click="hide_modal" variant={:ghost}>
+          <.button type="button" phx-click="hide_modal" variant="ghost">
             Cancel
-          </.action_button>
-          <.action_button type="submit" form="create-family-form" variant={:primary}>
+          </.button>
+          <.button type="submit" form="create-family-form" variant="primary">
             Create
-          </.action_button>
+          </.button>
         </:actions>
       </.modal>
     <% end %>

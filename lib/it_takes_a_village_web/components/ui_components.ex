@@ -119,43 +119,6 @@ defmodule ItTakesAVillageWeb.UIComponents do
     """
   end
 
-  attr :variant, :atom,
-    values: [:primary, :secondary, :ghost, :error, :error_outline],
-    default: :primary
-
-  attr :size, :atom, values: [:sm, :md, :lg], default: :md
-  attr :type, :string, default: nil
-  attr :form, :string, default: nil
-  attr :class, :any, default: []
-  attr :rest, :global
-  slot :inner_block, required: true
-
-  def action_button(assigns) do
-    ~H"""
-    <button
-      type={@type}
-      form={@form}
-      class={["btn", button_variant_class(@variant), button_size_class(@size), @class]}
-      {@rest}
-    >
-      {render_slot(@inner_block)}
-    </button>
-    """
-  end
-
-  attr :title, :string, default: nil
-  attr :class, :any, default: []
-  attr :rest, :global
-  slot :inner_block, required: true
-
-  def icon_button(assigns) do
-    ~H"""
-    <button class={["btn btn-ghost btn-circle", @class]} title={@title} {@rest}>
-      {render_slot(@inner_block)}
-    </button>
-    """
-  end
-
   defp max_width_class(:sm), do: "max-w-sm"
   defp max_width_class(:md), do: "max-w-md"
   defp max_width_class(:lg), do: "max-w-lg"
@@ -166,14 +129,4 @@ defmodule ItTakesAVillageWeb.UIComponents do
 
   defp card_variant_class(:default), do: "bg-base-200 shadow-xl"
   defp card_variant_class(:danger), do: "bg-error/10 border border-error/30"
-
-  defp button_variant_class(:primary), do: "btn-primary"
-  defp button_variant_class(:secondary), do: "btn-secondary"
-  defp button_variant_class(:ghost), do: "btn-ghost"
-  defp button_variant_class(:error), do: "btn-error"
-  defp button_variant_class(:error_outline), do: "btn-outline btn-error"
-
-  defp button_size_class(:sm), do: "btn-sm"
-  defp button_size_class(:md), do: nil
-  defp button_size_class(:lg), do: "btn-lg"
 end

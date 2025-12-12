@@ -138,20 +138,26 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
       <%!-- Actions --%>
       <div class="card-actions w-full">
-        <.action_button
+        <.button
           type="button"
           phx-click="submit_rating"
-          variant={:secondary}
-          size={:lg}
+          variant="secondary"
+          size="lg"
           class="flex-1"
         >
           <.icon name="hero-check" class="size-5" /> Rate & Next
-        </.action_button>
+        </.button>
       </div>
 
-      <.action_button type="button" phx-click="skip_name" variant={:ghost} size={:sm} class="mt-2">
+      <.button
+        type="button"
+        phx-click="skip_name"
+        variant="ghost"
+        size="sm"
+        class="mt-2"
+      >
         Skip for now
-      </.action_button>
+      </.button>
     </.card>
     """
   end

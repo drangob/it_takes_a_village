@@ -88,18 +88,30 @@ defmodule ItTakesAVillageWeb.CoreComponents do
       <.button phx-click="go" variant="primary">Send!</.button>
       <.button navigate={~p"/"}>Home</.button>
   """
-  attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
-  attr :class, :string
-  attr :variant, :string, values: ~w(primary)
+  attr :rest, :global, include: ~w(href navigate patch method download name value disabled title)
+  attr :class, :any, default: []
+
+  attr :variant, :string,
+    values: ~w(primary primary_soft secondary ghost error error_outline),
+    default: "primary_soft"
+
+  attr :size, :string, values: ~w(sm md lg), default: "md"
+  attr :icon_only, :boolean, default: false
+  attr :type, :string, default: nil
+  attr :form, :string, default: nil
   slot :inner_block, required: true
 
   def button(%{rest: rest} = assigns) do
-    variants = %{"primary" => "btn-primary", nil => "btn-primary btn-soft"}
-
     assigns =
-      assign_new(assigns, :class, fn ->
-        ["btn", Map.fetch!(variants, assigns[:variant])]
-      end)
+      assign(assigns,
+        class: [
+          "btn",
+          button_variant_class(assigns.variant),
+          button_size_class(assigns.size),
+          assigns.icon_only && "btn-circle",
+          assigns.class
+        ]
+      )
 
     if rest[:href] || rest[:navigate] || rest[:patch] do
       ~H"""
@@ -109,12 +121,23 @@ defmodule ItTakesAVillageWeb.CoreComponents do
       """
     else
       ~H"""
-      <button class={@class} {@rest}>
+      <button type={@type} form={@form} class={@class} {@rest}>
         {render_slot(@inner_block)}
       </button>
       """
     end
   end
+
+  defp button_variant_class("primary"), do: "btn-primary"
+  defp button_variant_class("primary_soft"), do: "btn-primary btn-soft"
+  defp button_variant_class("secondary"), do: "btn-secondary"
+  defp button_variant_class("ghost"), do: "btn-ghost"
+  defp button_variant_class("error"), do: "btn-error"
+  defp button_variant_class("error_outline"), do: "btn-outline btn-error"
+
+  defp button_size_class("sm"), do: "btn-sm"
+  defp button_size_class("md"), do: nil
+  defp button_size_class("lg"), do: "btn-lg"
 
   @doc """
   Renders an input with label and error messages.
