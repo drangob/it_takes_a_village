@@ -77,6 +77,13 @@
           <.icon name="hero-users" class="size-5" />
           <span>Family</span>
         </a>
+        <a
+          href={~p"/app/families/shortlist"}
+          class={"flex items-center gap-3 px-4 py-3 rounded-lg transition #{if @socket.view in [ItTakesAVillageWeb.Family.Shortlist.FamilyPickerLive, ItTakesAVillageWeb.Family.Shortlist.ShortlistLive], do: "bg-secondary text-secondary-content", else: "hover:bg-base-300"}"}
+        >
+          <.icon name="hero-list-bullet" class="size-5" />
+          <span>Shortlist</span>
+        </a>
       </nav>
 
       <%!-- Theme toggle --%>

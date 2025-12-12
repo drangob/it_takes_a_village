@@ -64,8 +64,10 @@ defmodule ItTakesAVillageWeb.Router do
       live "/", HomeLive, :index
       live "/families", Family.ListLive, :index
       live "/families/new", Family.ListLive, :new
+      live "/families/shortlist", Family.Shortlist.FamilyPickerLive, :index
       live "/families/:id", Family.ShowLive, :show
       live "/families/:id/rate", Family.RateLive, :index
+      live "/families/:id/shortlist", Family.Shortlist.ShortlistLive, :index
     end
   end
 
