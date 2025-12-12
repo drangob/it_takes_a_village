@@ -1,0 +1,436 @@
+defmodule ItTakesAVillage.Families do
+  @moduledoc """
+  The Families context for managing families, groups, memberships, and ratings.
+  """
+
+  import Ecto.Query, warn: false
+  alias ItTakesAVillage.Repo
+  alias ItTakesAVillage.Families.{Family, FamilyGroup, FamilyMembership, FamilyNameRating}
+  alias ItTakesAVillage.Names.Name
+
+  @doc """
+  Creates a family with a parent group and adds the creator as a member.
+  """
+  def create_family(user, attrs) do
+    Repo.transaction(fn ->
+      with {:ok, family} <- insert_family(user, attrs),
+           {:ok, parent_group} <- create_parent_group(family),
+           {:ok, _membership} <- add_member(parent_group, user) do
+        family |> Repo.preload(:groups)
+      else
+        {:error, changeset} -> Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  defp insert_family(user, attrs) do
+    %Family{created_by_id: user.id}
+    |> Family.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  defp create_parent_group(family) do
+    %FamilyGroup{family_id: family.id, is_parent_group: true}
+    |> FamilyGroup.changeset(%{name: "Parents", score_threshold: 0})
+    |> Repo.insert()
+  end
+
+  @doc """
+  Gets a family by ID with preloaded groups and memberships.
+  """
+  def get_family_with_groups!(id) do
+    Family
+    |> Repo.get!(id)
+    |> Repo.preload(groups: [memberships: :user])
+  end
+
+  @doc """
+  Lists all families the user is a member of.
+  """
+  def list_user_families(user) do
+    Family
+    |> join(:inner, [f], g in FamilyGroup, on: g.family_id == f.id)
+    |> join(:inner, [f, g], m in FamilyMembership, on: m.family_group_id == g.id)
+    |> where([f, g, m], m.user_id == ^user.id)
+    |> distinct(true)
+    |> preload(:groups)
+    |> Repo.all()
+  end
+
+  @doc """
+  Checks if the user has any family memberships.
+  """
+  def user_has_family?(user) do
+    FamilyMembership
+    |> where([m], m.user_id == ^user.id)
+    |> Repo.exists?()
+  end
+
+  @doc """
+  Deletes a family if the user is a parent and is the sole remaining member.
+  """
+  def delete_family(user, family) do
+    with :ok <- verify_user_is_parent(user, family),
+         :ok <- verify_sole_member(family) do
+      Repo.delete(family)
+    end
+  end
+
+  defp verify_user_is_parent(user, family) do
+    parent_group = get_parent_group(family)
+
+    is_parent =
+      FamilyMembership
+      |> where([m], m.family_group_id == ^parent_group.id and m.user_id == ^user.id)
+      |> Repo.exists?()
+
+    if is_parent, do: :ok, else: {:error, :not_a_parent}
+  end
+
+  defp verify_sole_member(family) do
+    member_count =
+      FamilyMembership
+      |> join(:inner, [m], g in FamilyGroup, on: m.family_group_id == g.id)
+      |> where([m, g], g.family_id == ^family.id)
+      |> Repo.aggregate(:count)
+
+    if member_count == 1, do: :ok, else: {:error, :has_other_members}
+  end
+
+  @doc """
+  Creates a new group within a family.
+  """
+  def create_group(family, attrs) do
+    %FamilyGroup{family_id: family.id}
+    |> FamilyGroup.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Updates a group's settings.
+  """
+  def update_group(group, attrs) do
+    group
+    |> FamilyGroup.changeset(attrs)
+    |> Repo.update()
+  end
+
+  @doc """
+  Gets the parent group for a family.
+  """
+  def get_parent_group(family) do
+    FamilyGroup
+    |> where([g], g.family_id == ^family.id and g.is_parent_group == true)
+    |> Repo.one!()
+  end
+
+  @doc """
+  Gets a group by its invite token.
+  """
+  def get_group_by_invite_token(token) do
+    FamilyGroup
+    |> where([g], g.invite_token == ^token)
+    |> preload(:family)
+    |> Repo.one()
+  end
+
+  @doc """
+  Adds a user to a group.
+  """
+  def add_member(group, user) do
+    %FamilyMembership{family_group_id: group.id, user_id: user.id}
+    |> FamilyMembership.changeset(%{})
+    |> Repo.insert()
+  end
+
+  @doc """
+  Joins a family group by invite token.
+  Returns {:error, :already_member} if already in the group.
+  """
+  def join_by_invite_token(user, token) do
+    case get_group_by_invite_token(token) do
+      nil ->
+        {:error, :invalid_token}
+
+      group ->
+        if member_of_group?(user, group) do
+          {:error, :already_member}
+        else
+          add_member(group, user)
+        end
+    end
+  end
+
+  @doc """
+  Removes a user from all groups in a family.
+  Returns error if user is the last parent or last member overall.
+  """
+  def leave_family(user, family) do
+    parent_group = get_parent_group(family)
+    is_parent = member_of_group?(user, parent_group)
+    parent_count = count_group_members(parent_group)
+    total_members = count_family_members(family)
+
+    cond do
+      total_members == 1 ->
+        {:error, :last_member}
+
+      is_parent and parent_count == 1 ->
+        {:error, :last_parent}
+
+      true ->
+        group_ids =
+          FamilyGroup
+          |> where([g], g.family_id == ^family.id)
+          |> select([g], g.id)
+
+        FamilyMembership
+        |> where([m], m.user_id == ^user.id and m.family_group_id in subquery(group_ids))
+        |> Repo.delete_all()
+
+        :ok
+    end
+  end
+
+  @doc """
+  Counts total members across all groups in a family.
+  """
+  def count_family_members(family) do
+    FamilyMembership
+    |> join(:inner, [m], g in FamilyGroup, on: m.family_group_id == g.id)
+    |> where([m, g], g.family_id == ^family.id)
+    |> Repo.aggregate(:count)
+  end
+
+  @doc """
+  Removes a specific member from a group.
+  """
+  def remove_member(membership) do
+    Repo.delete(membership)
+  end
+
+  @doc """
+  Gets a membership by ID. Returns nil if not found.
+  """
+  def get_membership(id) do
+    case Repo.get(FamilyMembership, id) do
+      nil -> nil
+      membership -> Repo.preload(membership, family_group: :family)
+    end
+  end
+
+  @doc """
+  Gets a group by ID.
+  """
+  def get_group!(id) do
+    FamilyGroup
+    |> Repo.get!(id)
+    |> Repo.preload(:family)
+  end
+
+  @doc """
+  Checks if a user is a member of a specific group.
+  """
+  def member_of_group?(user, group) do
+    FamilyMembership
+    |> where([m], m.user_id == ^user.id and m.family_group_id == ^group.id)
+    |> Repo.exists?()
+  end
+
+  @doc """
+  Counts members in a group.
+  """
+  def count_group_members(group) do
+    FamilyMembership
+    |> where([m], m.family_group_id == ^group.id)
+    |> Repo.aggregate(:count)
+  end
+
+  @doc """
+  Deletes a group (non-parent groups only).
+  """
+  def delete_group(group) do
+    if group.is_parent_group do
+      {:error, :cannot_delete_parent_group}
+    else
+      Repo.delete(group)
+    end
+  end
+
+  @doc """
+  Gets the user's membership info for a family, including their group.
+  """
+  def get_user_membership(user, family) do
+    get_user_membership_by_family_id(user, family.id)
+  end
+
+  @doc """
+  Gets the user's membership info by family ID, including their group and family.
+  Returns nil if the user is not a member. This is the preferred function when
+  you only have a family_id, as it avoids fetching the family first.
+  """
+  def get_user_membership_by_family_id(user, family_id) do
+    FamilyMembership
+    |> join(:inner, [m], g in FamilyGroup, on: m.family_group_id == g.id)
+    |> where([m, g], m.user_id == ^user.id and g.family_id == ^family_id)
+    |> preload([m, g], family_group: {g, :family})
+    |> Repo.one()
+  end
+
+  @doc """
+  Creates or updates a rating for a name by a user within a family.
+  Broadcasts to family subscribers when a parent rates a name.
+
+  Accepts either a user struct (queries membership) or a pre-loaded membership (preferred).
+  """
+  def rate_name(%FamilyMembership{} = membership, family, name_id, score) do
+    result = do_rate_name(membership.user_id, family.id, name_id, score)
+
+    # Broadcast only for parent group members (non-parents don't trigger threshold updates)
+    if match?({:ok, _}, result) and membership.family_group.is_parent_group do
+      broadcast_parent_rating(family, name_id)
+    end
+
+    result
+  end
+
+  def rate_name(%{id: user_id} = user, family, name_id, score) do
+    result = do_rate_name(user_id, family.id, name_id, score)
+
+    # Broadcast only for parent group members (non-parents don't trigger threshold updates)
+    with {:ok, _rating} <- result,
+         %{family_group: %{is_parent_group: true}} <- get_user_membership(user, family) do
+      broadcast_parent_rating(family, name_id)
+    end
+
+    result
+  end
+
+  defp do_rate_name(user_id, family_id, name_id, score) do
+    case get_rating(user_id, family_id, name_id) do
+      nil ->
+        %FamilyNameRating{user_id: user_id, family_id: family_id}
+        |> FamilyNameRating.create_changeset(%{name_id: name_id, score: score})
+        |> Repo.insert()
+
+      rating ->
+        rating
+        |> FamilyNameRating.update_changeset(%{score: score})
+        |> Repo.update()
+    end
+  end
+
+  @doc """
+  Subscribe to family rating updates.
+  """
+  def subscribe_to_family(family) do
+    Phoenix.PubSub.subscribe(ItTakesAVillage.PubSub, "family:#{family.id}")
+  end
+
+  defp broadcast_parent_rating(family, name_id) do
+    Phoenix.PubSub.broadcast(
+      ItTakesAVillage.PubSub,
+      "family:#{family.id}",
+      {:parent_rated, name_id}
+    )
+  end
+
+  @doc """
+  Gets a rating by user, family, and name.
+  """
+  def get_rating(user_id, family_id, name_id) do
+    Repo.get_by(FamilyNameRating, user_id: user_id, family_id: family_id, name_id: name_id)
+  end
+
+  @doc """
+  Gets the next unrated name for a user within a family.
+  Respects the threshold for non-parent groups.
+
+  Accepts either a user struct (queries membership) or a pre-loaded membership (preferred).
+  Optional `excluded_ids` (MapSet) allows temporarily skipping specific names.
+  """
+  def get_next_unrated_name(membership, family, excluded_ids \\ MapSet.new())
+
+  def get_next_unrated_name(%FamilyMembership{} = membership, family, excluded_ids) do
+    if membership.family_group.is_parent_group do
+      get_next_unrated_name_for_parent(membership.user_id, family.id, excluded_ids)
+    else
+      get_next_unrated_name_for_group(
+        membership.user_id,
+        family,
+        membership.family_group.score_threshold,
+        excluded_ids
+      )
+    end
+  end
+
+  def get_next_unrated_name(user, family, excluded_ids) do
+    membership = get_user_membership(user, family)
+    get_next_unrated_name(membership, family, excluded_ids)
+  end
+
+  defp get_next_unrated_name_for_parent(user_id, family_id, excluded_ids) do
+    rated_name_ids =
+      FamilyNameRating
+      |> where([r], r.user_id == ^user_id and r.family_id == ^family_id)
+      |> select([r], r.name_id)
+
+    excluded_list = MapSet.to_list(excluded_ids)
+
+    Name
+    |> where([n], n.id not in subquery(rated_name_ids))
+    |> where([n], n.id not in ^excluded_list)
+    |> order_by(fragment("RANDOM()"))
+    |> limit(1)
+    |> Repo.one()
+  end
+
+  defp get_next_unrated_name_for_group(user_id, family, threshold, excluded_ids) do
+    rated_name_ids =
+      FamilyNameRating
+      |> where([r], r.user_id == ^user_id and r.family_id == ^family.id)
+      |> select([r], r.name_id)
+
+    # Get parent group user IDs for threshold calculation
+    parent_user_ids =
+      FamilyGroup
+      |> where([g], g.family_id == ^family.id and g.is_parent_group == true)
+      |> join(:inner, [g], m in FamilyMembership, on: m.family_group_id == g.id)
+      |> select([g, m], m.user_id)
+
+    # Convert threshold percentage (0-100) to score (0-10)
+    min_score = threshold / FamilyNameRating.max_score()
+
+    name_ids_above_threshold =
+      FamilyNameRating
+      |> where([r], r.family_id == ^family.id)
+      |> where([r], r.user_id in subquery(parent_user_ids))
+      |> group_by([r], r.name_id)
+      |> having([r], avg(r.score) >= ^min_score)
+      |> select([r], r.name_id)
+
+    excluded_list = MapSet.to_list(excluded_ids)
+
+    Name
+    |> where([n], n.id in subquery(name_ids_above_threshold))
+    |> where([n], n.id not in subquery(rated_name_ids))
+    |> where([n], n.id not in ^excluded_list)
+    |> order_by(fragment("RANDOM()"))
+    |> limit(1)
+    |> Repo.one()
+  end
+
+  @doc """
+  Returns the count of names rated by a user in a family.
+  Accepts either a user struct or user_id.
+  """
+  def count_rated_names(%{id: user_id}, family) do
+    count_rated_names(user_id, family)
+  end
+
+  def count_rated_names(user_id, family) when is_binary(user_id) do
+    FamilyNameRating
+    |> where([r], r.user_id == ^user_id and r.family_id == ^family.id)
+    |> Repo.aggregate(:count)
+  end
+end

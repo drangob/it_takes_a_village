@@ -24,6 +24,7 @@ defmodule ItTakesAVillageWeb.Router do
 
     # Auth routes (no auth required)
     get "/login", AuthController, :login
+    get "/signup", AuthController, :signup
     get "/auth/complete", AuthController, :auth_complete
     get "/auth/signout", AuthController, :signout
     get "/auth/signout/complete", AuthController, :signout_complete
@@ -31,15 +32,40 @@ defmodule ItTakesAVillageWeb.Router do
     get "/", PageController, :home
   end
 
-  # Authenticated routes
+  # Join family route - needs auth but allows users without families
+  scope "/", ItTakesAVillageWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    live_session :join_family,
+      on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_user},
+      layout: {ItTakesAVillageWeb.Layouts, :app_authenticated} do
+      live "/join/:token", Family.JoinLive, :join
+    end
+  end
+
+  # Onboarding route - for users without a family
+  scope "/app", ItTakesAVillageWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    live_session :onboarding,
+      on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_user},
+      layout: {ItTakesAVillageWeb.Layouts, :app_authenticated} do
+      live "/onboarding", OnboardingLive, :index
+    end
+  end
+
+  # Authenticated routes - requires family membership
   scope "/app", ItTakesAVillageWeb do
     pipe_through [:browser, :require_authenticated_user]
 
     live_session :authenticated_app,
-      on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_user},
+      on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_with_family},
       layout: {ItTakesAVillageWeb.Layouts, :app_authenticated} do
-      live "/", DashboardLive, :index
-      live "/rate", RateNamesLive, :index
+      live "/", HomeLive, :index
+      live "/families", Family.ListLive, :index
+      live "/families/new", Family.ListLive, :new
+      live "/families/:id", Family.ShowLive, :show
+      live "/families/:id/rate", Family.RateLive, :index
     end
   end
 

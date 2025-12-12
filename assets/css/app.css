@@ -2,6 +2,7 @@
    https://tailwindcss.com/docs/configuration */
 
 @import "tailwindcss" source(none);
+@import "overlayscrollbars/overlayscrollbars.css";
 @source "../css";
 @source "../js";
 @source "../../lib/it_takes_a_village_web";
@@ -101,5 +102,6 @@
 
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
+
 
 /* This file is for your main application CSS */

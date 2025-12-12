@@ -1,0 +1,269 @@
+defmodule ItTakesAVillageWeb.Family.RateLive do
+  use ItTakesAVillageWeb, :live_view
+
+  alias ItTakesAVillage.Families
+  alias ItTakesAVillage.Families.FamilyNameRating
+  alias ItTakesAVillage.Names
+
+  @default_score 5
+
+  @impl true
+  def mount(%{"id" => family_id}, _session, socket) do
+    user = socket.assigns.current_user
+
+    membership =
+      with {:ok, _} <- Ecto.UUID.cast(family_id) do
+        Families.get_user_membership_by_family_id(user, family_id)
+      else
+        _ -> nil
+      end
+
+    {:ok, setup_rating(socket, membership)}
+  end
+
+  defp setup_rating(socket, nil) do
+    socket
+    |> put_flash(:error, "You are not a member of this family")
+    |> push_navigate(to: ~p"/app/families")
+  end
+
+  defp setup_rating(socket, membership) do
+    family = membership.family_group.family
+
+    # Subscribe to family updates for non-parent groups
+    if connected?(socket) and not membership.family_group.is_parent_group do
+      Families.subscribe_to_family(family)
+    end
+
+    socket
+    |> assign(family: family, membership: membership, skipped_ids: MapSet.new())
+    |> assign_rating_state()
+  end
+
+  defp assign_rating_state(socket) do
+    %{family: family, membership: membership, skipped_ids: skipped_ids} = socket.assigns
+
+    assign(socket,
+      total_names: Names.count_names(),
+      rated_count: Families.count_rated_names(membership.user_id, family),
+      current_name: Families.get_next_unrated_name(membership, family, skipped_ids),
+      score: @default_score
+    )
+  end
+
+  @impl true
+  def terminate(_reason, socket) do
+    if socket.assigns[:family] do
+      Phoenix.PubSub.unsubscribe(ItTakesAVillage.PubSub, "family:#{socket.assigns.family.id}")
+    end
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <div class="min-h-[80vh] flex flex-col items-center justify-center px-4">
+      <%= if @current_name do %>
+        <.rating_card
+          current_name={@current_name}
+          score={@score}
+          rated_count={@rated_count}
+          total_names={@total_names}
+          is_parent={@membership.family_group.is_parent_group}
+        />
+      <% else %>
+        <.completion_card total_names={@total_names} family={@family} membership={@membership} />
+      <% end %>
+    </div>
+    """
+  end
+
+  defp rating_card(assigns) do
+    ~H"""
+    <%!-- Progress indicator (parents only) --%>
+    <div :if={@is_parent} class="w-full max-w-sm mb-8">
+      <div class="flex justify-between text-sm opacity-70 mb-2">
+        <span>{@rated_count} rated</span>
+        <span>{@total_names - @rated_count} remaining</span>
+      </div>
+      <progress class="progress progress-secondary w-full" value={@rated_count} max={@total_names} />
+    </div>
+
+    <%!-- Name card --%>
+    <div class="card bg-base-200 shadow-xl w-full max-w-sm">
+      <div class="card-body items-center text-center">
+        <%!-- Gender badge --%>
+        <div class="badge badge-outline mb-2">
+          {gender_label(@current_name.gender)}
+        </div>
+
+        <%!-- Name display --%>
+        <h1 class="text-5xl font-bold tracking-tight mb-8">
+          {@current_name.name}
+        </h1>
+
+        <%!-- Score display --%>
+        <div class="text-6xl font-bold text-secondary mb-4">
+          {@score}
+        </div>
+
+        <%!-- Slider --%>
+        <form phx-change="update_score" class="w-full px-4 mb-6">
+          <input
+            type="range"
+            min="0"
+            max="10"
+            value={@score}
+            class="range range-secondary range-lg"
+            name="score"
+          />
+          <div class="flex justify-between text-xs opacity-50 mt-1">
+            <span>0</span>
+            <span>5</span>
+            <span>10</span>
+          </div>
+        </form>
+
+        <%!-- Actions --%>
+        <div class="card-actions w-full">
+          <button type="button" phx-click="submit_rating" class="btn btn-secondary btn-lg flex-1">
+            <.icon name="hero-check" class="size-5" /> Rate & Next
+          </button>
+        </div>
+
+        <button type="button" phx-click="skip_name" class="btn btn-ghost btn-sm mt-2">
+          Skip for now
+        </button>
+      </div>
+    </div>
+    """
+  end
+
+  defp completion_card(assigns) do
+    ~H"""
+    <div class="card bg-base-200 shadow-xl w-full max-w-sm">
+      <div class="card-body items-center text-center">
+        <div class="text-6xl mb-4">🎉</div>
+        <h2 class="card-title text-2xl">All done!</h2>
+        <p class="opacity-70">
+          <%= if @membership.family_group.is_parent_group do %>
+            You've rated all {@total_names} names.
+          <% else %>
+            You've rated all names that meet the threshold for your group.
+            <span class="block mt-2 text-sm">
+              New names will appear automatically when parents approve them.
+            </span>
+          <% end %>
+        </p>
+        <div class="card-actions mt-4">
+          <.link navigate={~p"/app/families/#{@family.id}"} class="btn btn-secondary">
+            View Family
+          </.link>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  @impl true
+  def handle_event("update_score", %{"score" => score}, socket) do
+    validated_score =
+      score
+      |> String.to_integer()
+      |> max(FamilyNameRating.min_score())
+      |> min(FamilyNameRating.max_score())
+
+    {:noreply, assign(socket, :score, validated_score)}
+  end
+
+  @impl true
+  def handle_event("submit_rating", _params, %{assigns: %{current_name: nil}} = socket) do
+    {:noreply, put_flash(socket, :error, "No name to rate")}
+  end
+
+  def handle_event("submit_rating", _params, socket) do
+    %{
+      family: family,
+      membership: membership,
+      current_name: name,
+      score: score,
+      rated_count: rated_count,
+      skipped_ids: skipped_ids
+    } = socket.assigns
+
+    case Families.rate_name(membership, family, name.id, score) do
+      {:ok, _rating} ->
+        # Remove from skipped if it was there, since it's now rated
+        skipped_ids = MapSet.delete(skipped_ids, name.id)
+
+        {:noreply,
+         assign(socket,
+           current_name: Families.get_next_unrated_name(membership, family, skipped_ids),
+           rated_count: rated_count + 1,
+           score: @default_score,
+           skipped_ids: skipped_ids
+         )}
+
+      {:error, _changeset} ->
+        {:noreply, put_flash(socket, :error, "Something went wrong. Please try again.")}
+    end
+  end
+
+  @impl true
+  def handle_event("skip_name", _params, %{assigns: %{current_name: nil}} = socket) do
+    {:noreply, socket}
+  end
+
+  def handle_event("skip_name", _params, socket) do
+    %{family: family, membership: membership, current_name: name, skipped_ids: skipped_ids} =
+      socket.assigns
+
+    skipped_ids = MapSet.put(skipped_ids, name.id)
+    next_name = Families.get_next_unrated_name(membership, family, skipped_ids)
+
+    # If no more names available, clear skipped to allow cycling back
+    {next_name, skipped_ids} =
+      if is_nil(next_name) and MapSet.size(skipped_ids) > 0 do
+        {Families.get_next_unrated_name(membership, family, MapSet.new()), MapSet.new()}
+      else
+        {next_name, skipped_ids}
+      end
+
+    {:noreply,
+     assign(socket,
+       current_name: next_name,
+       score: @default_score,
+       skipped_ids: skipped_ids
+     )}
+  end
+
+  # Handle PubSub broadcast when a parent rates a name
+  @impl true
+  def handle_info({:parent_rated, _name_id}, socket) do
+    %{
+      family: family,
+      membership: membership,
+      current_name: current_name,
+      skipped_ids: skipped_ids
+    } =
+      socket.assigns
+
+    # Check if there's a new name available for this user
+    # This is relevant for non-parent groups when a name crosses their threshold
+    new_name = Families.get_next_unrated_name(membership, family, skipped_ids)
+
+    # Only update if we didn't have a name before but now we do
+    if is_nil(current_name) and not is_nil(new_name) do
+      {:noreply,
+       socket
+       |> assign(current_name: new_name)
+       |> put_flash(:info, "A new name is available to rate!")}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  defp gender_label(:male), do: "👦 Boy"
+  defp gender_label(:female), do: "👧 Girl"
+  defp gender_label(:neutral), do: "✨ Neutral"
+  defp gender_label(_), do: "Unknown"
+end

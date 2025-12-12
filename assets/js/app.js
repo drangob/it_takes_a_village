@@ -26,6 +26,10 @@ import {hooks as colocatedHooks} from "phoenix-colocated/it_takes_a_village"
 import topbar from "../vendor/topbar"
 // Alpine.js for interactive components
 import Alpine from "alpinejs"
+// Overlay scrollbars
+import { OverlayScrollbars } from "overlayscrollbars"
+// Auth completion handler for Clerk OAuth flow
+import "./auth"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
@@ -39,6 +43,11 @@ topbar.config({barColors: {0: "#29d"}, shadowColor: "rgba(0, 0, 0, .3)"})
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
+// Handle copy to clipboard events from LiveView
+window.addEventListener("phx:copy_to_clipboard", (e) => {
+  navigator.clipboard.writeText(e.detail.text)
+})
+
 // connect if there are any LiveViews on the page
 liveSocket.connect()
 
@@ -51,6 +60,14 @@ window.liveSocket = liveSocket
 // Start Alpine.js
 window.Alpine = Alpine
 Alpine.start()
+
+// Initialize overlay scrollbars on body
+OverlayScrollbars(document.body, {
+  scrollbars: {
+    autoHide: "scroll",
+    autoHideDelay: 400
+  }
+})
 
 // The lines below enable quality of life phoenix_live_reload
 // development features:

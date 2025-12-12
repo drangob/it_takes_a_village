@@ -26,6 +26,7 @@ defmodule ItTakesAVillage.DataCase do
       import ItTakesAVillage.DataCase
       import ItTakesAVillage.AccountsFixtures
       import ItTakesAVillage.NamesFixtures
+      import ItTakesAVillage.FamiliesFixtures
     end
   end
 

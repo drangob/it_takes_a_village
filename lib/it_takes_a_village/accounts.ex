@@ -42,6 +42,22 @@ defmodule ItTakesAVillage.Accounts do
   def get_user!(id), do: Repo.get!(User, id)
 
   @doc """
+  Gets a single user by ID.
+
+  Returns nil if the User does not exist.
+
+  ## Examples
+
+      iex> get_user("some-uuid")
+      %User{}
+
+      iex> get_user("nonexistent")
+      nil
+
+  """
+  def get_user(id), do: Repo.get(User, id)
+
+  @doc """
   Creates a user directly. Primarily used for testing.
 
   ## Examples

@@ -1,4 +1,8 @@
-<div class="flex min-h-screen items-center justify-center">
+<div
+  id="auth-complete"
+  data-redirect-path={@redirect_path}
+  class="flex min-h-screen items-center justify-center"
+>
   <div class="text-center">
     <div class="mb-4">
       <span class="loading loading-spinner loading-lg"></span>
@@ -7,31 +11,3 @@
     <p class="text-base-content/70 mt-2">You'll be redirected shortly</p>
   </div>
 </div>
-
-<script>
-  // Wait for Clerk to be fully loaded and session to be established
-  const completeAuth = async () => {
-    if (!window.Clerk) {
-      await new Promise(resolve => {
-        const check = setInterval(() => {
-          if (window.Clerk) {
-            clearInterval(check);
-            resolve();
-          }
-        }, 100);
-      });
-    }
-
-    await window.Clerk.load();
-
-    // Wait a moment for the session cookie to be set
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    // Redirect to the server-validated path
-    // The server has already validated this path in the controller, so it's safe
-    window.location.href = '<%= @redirect_path %>';
-  };
-
-  completeAuth();
-  completeAuth();
-</script>

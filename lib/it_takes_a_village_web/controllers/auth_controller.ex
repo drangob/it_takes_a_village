@@ -15,6 +15,19 @@ defmodule ItTakesAVillageWeb.AuthController do
     end
   end
 
+  @doc """
+  Shows the sign-up page with Clerk's sign-up component.
+  Accepts a 'next' query parameter for post-signup redirect.
+  """
+  def signup(conn, params) do
+    if conn.assigns[:current_user] do
+      redirect_path = validate_redirect_path(Map.get(params, "next", "/app"))
+      redirect(conn, to: redirect_path)
+    else
+      render(conn, :signup)
+    end
+  end
+
   # Validates that the redirect path is safe (prevents open redirect vulnerabilities)
   defp validate_redirect_path(path) when is_binary(path) do
     cond do

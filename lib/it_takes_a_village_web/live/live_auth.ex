@@ -10,7 +10,7 @@ defmodule ItTakesAVillageWeb.LiveAuth do
 
       live_session :authenticated_app,
         on_mount: {ItTakesAVillageWeb.LiveAuth, :require_authenticated_user} do
-        live "/", DashboardLive.Index, :index
+        live "/", HomeLive, :index
       end
 
   ## Available hooks
@@ -51,6 +51,21 @@ defmodule ItTakesAVillageWeb.LiveAuth do
     end
   end
 
+  def on_mount(:require_authenticated_with_family, _params, session, socket) do
+    socket = assign_current_user(socket, session)
+
+    cond do
+      is_nil(socket.assigns.current_user) ->
+        {:halt, redirect(socket, to: "/login?next=/app")}
+
+      not ItTakesAVillage.Families.user_has_family?(socket.assigns.current_user) ->
+        {:halt, redirect(socket, to: "/app/onboarding")}
+
+      true ->
+        {:cont, socket}
+    end
+  end
+
   # Future auth hooks can be added here:
   # def on_mount(:ensure_admin, _params, _session, socket) do
   #   if socket.assigns.current_user.role == :admin do
@@ -61,26 +76,24 @@ defmodule ItTakesAVillageWeb.LiveAuth do
   # end
 
   defp assign_current_user(socket, session) do
-    case get_user_from_session(session) do
-      {:ok, user} ->
-        assign(socket, :current_user, user)
-
-      {:error, _reason} ->
-        assign(socket, :current_user, nil)
-    end
+    assign_new(socket, :current_user, fn ->
+      case get_user_from_session(session) do
+        {:ok, user} -> user
+        {:error, _reason} -> nil
+      end
+    end)
   end
 
   defp get_user_from_session(session) do
     case Map.get(session, "clerk_user_id") do
       user_id when is_binary(user_id) ->
-        case Accounts.get_user!(user_id) do
+        case Accounts.get_user(user_id) do
+          nil -> {:error, :unauthenticated}
           user -> {:ok, user}
         end
 
       _ ->
         {:error, :unauthenticated}
     end
-  rescue
-    Ecto.NoResultsError -> {:error, :unauthenticated}
   end
 end

@@ -45,8 +45,14 @@
         const nextPath = urlParams.get('next') || '/app';
         const redirectUrl = `/auth/complete?next=${encodeURIComponent(nextPath)}`;
 
+        // Build sign-up URL that preserves the next parameter
+        const signUpUrl = `/signup?next=${encodeURIComponent(nextPath)}`;
+
         // Mount the sign-in component with redirect to auth complete page
         window.Clerk.mountSignIn(document.getElementById('clerk-signin'), {
+          signUpUrl: signUpUrl,
+          signInForceRedirectUrl: redirectUrl,
+          signUpForceRedirectUrl: redirectUrl,
           signInFallbackRedirectUrl: redirectUrl,
           signUpFallbackRedirectUrl: redirectUrl,
           appearance: {

@@ -30,6 +30,7 @@ defmodule ItTakesAVillageWeb.ConnCase do
       import ItTakesAVillageWeb.ConnCase
       import ItTakesAVillage.AccountsFixtures
       import ItTakesAVillage.NamesFixtures
+      import ItTakesAVillage.FamiliesFixtures
     end
   end
 
