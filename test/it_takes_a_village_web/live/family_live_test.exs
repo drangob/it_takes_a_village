@@ -220,7 +220,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
   end
 
   describe "ShortlistLive" do
-    test "renders shortlist page for members", %{conn: conn} do
+    test "renders shortlist page for members (empty state by default)", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
 
@@ -229,7 +229,93 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> log_in_user(user)
         |> live(~p"/app/families/#{family.id}/shortlist")
 
-      assert has_element?(view, "h1", "Approved names shortlist")
+      assert has_element?(view, "#shortlist-page")
+      assert has_element?(view, "h1", "Shortlist")
+      assert has_element?(view, "form#shortlist-filters")
+      assert has_element?(view, "span.label", "Groups")
+      assert has_element?(view, "div", "No names meet this threshold")
+    end
+
+    test "filters by threshold, gender, and search", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
+
+      ava = name_fixture(%{name: "Ava", gender: :female})
+      noah = name_fixture(%{name: "Noah", gender: :male})
+
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, ava.id, 9)
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, noah.id, 6)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/shortlist")
+
+      # Default parent threshold is 70% (7/10): Ava shows, Noah doesn't
+      assert has_element?(view, "div", "Ava")
+      refute has_element?(view, "div", "Noah")
+
+      _html =
+        view
+        |> form("#shortlist-filters", %{
+          "filters" => %{
+            "threshold_pct" => "0",
+            "gender" => "",
+            "q" => "",
+            "sort" => "avg_desc"
+          }
+        })
+        |> render_change()
+
+      assert has_element?(view, "div", "Ava")
+      assert has_element?(view, "div", "Noah")
+
+      _html =
+        view
+        |> form("#shortlist-filters", %{
+          "filters" => %{
+            "threshold_pct" => "0",
+            "gender" => "male",
+            "q" => "",
+            "sort" => "avg_desc"
+          }
+        })
+        |> render_change()
+
+      refute has_element?(view, "div", "Ava")
+      assert has_element?(view, "div", "Noah")
+
+      _html =
+        view
+        |> form("#shortlist-filters", %{
+          "filters" => %{
+            "threshold_pct" => "0",
+            "gender" => "",
+            "q" => "av",
+            "sort" => "avg_desc"
+          }
+        })
+        |> render_change()
+
+      assert has_element?(view, "div", "Ava")
+      refute has_element?(view, "div", "Noah")
+    end
+
+    test "redirects non-members to the shortlist picker", %{conn: conn} do
+      owner = user_fixture()
+      family = family_fixture(owner)
+
+      other_user = user_fixture()
+      _other_family = family_fixture(other_user)
+
+      conn = log_in_user(conn, other_user)
+
+      assert {:error, {:live_redirect, %{to: path}}} =
+               live(conn, ~p"/app/families/#{family.id}/shortlist")
+
+      assert path == ~p"/app/family/shortlist"
     end
   end
 

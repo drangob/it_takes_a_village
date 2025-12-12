@@ -6,6 +6,7 @@ defmodule ItTakesAVillage.Families do
   import Ecto.Query, warn: false
   alias ItTakesAVillage.Repo
   alias ItTakesAVillage.Families.{Family, FamilyGroup, FamilyMembership, FamilyNameRating}
+  alias ItTakesAVillage.Families.ShortlistQuery
   alias ItTakesAVillage.Names.Name
 
   @doc """
@@ -411,6 +412,13 @@ defmodule ItTakesAVillage.Families do
     get_next_unrated_name(membership, family, excluded_ids)
   end
 
+  defp parent_user_ids_subquery(family_id) when is_binary(family_id) do
+    FamilyGroup
+    |> where([g], g.family_id == ^family_id and g.is_parent_group == true)
+    |> join(:inner, [g], m in FamilyMembership, on: m.family_group_id == g.id)
+    |> select([g, m], m.user_id)
+  end
+
   defp get_next_unrated_name_for_parent(user_id, family_id, excluded_ids) do
     rated_name_ids =
       FamilyNameRating
@@ -433,12 +441,7 @@ defmodule ItTakesAVillage.Families do
       |> where([r], r.user_id == ^user_id and r.family_id == ^family.id)
       |> select([r], r.name_id)
 
-    # Get parent group user IDs for threshold calculation
-    parent_user_ids =
-      FamilyGroup
-      |> where([g], g.family_id == ^family.id and g.is_parent_group == true)
-      |> join(:inner, [g], m in FamilyMembership, on: m.family_group_id == g.id)
-      |> select([g, m], m.user_id)
+    parent_user_ids = parent_user_ids_subquery(family.id)
 
     # Convert threshold percentage (0-100) to score (0-10)
     min_score = threshold / FamilyNameRating.max_score()
@@ -460,6 +463,27 @@ defmodule ItTakesAVillage.Families do
     |> order_by(fragment("RANDOM()"))
     |> limit(1)
     |> Repo.one()
+  end
+
+  @doc """
+  Lists names in a family that meet the average score threshold across selected groups.
+
+  By default (if no `:group_ids` are provided), this uses the parent group only.
+
+  Returns rows containing:
+
+  - `:id` (name_id)
+  - `:name` (preloaded Name struct)
+  - `:avg_score` (float 0-10)
+  - `:ratings_count` (integer)
+  - `:min_score` (integer)
+  - `:max_score` (integer)
+  - `:viewer_score` (integer | nil)
+  """
+  def list_shortlist_names(%FamilyMembership{} = membership, family, opts \\ []) do
+    family.id
+    |> ShortlistQuery.build(membership.user_id, opts)
+    |> Repo.all()
   end
 
   @doc """
