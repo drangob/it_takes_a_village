@@ -360,6 +360,31 @@ defmodule ItTakesAVillage.Families do
   end
 
   @doc """
+  Lists all ratings created by the given user in the given family (newest first).
+
+  Preloads the associated name for display in templates.
+  """
+  def list_user_ratings_in_family(user_id, family_id)
+      when is_binary(user_id) and is_binary(family_id) do
+    FamilyNameRating
+    |> where([r], r.user_id == ^user_id and r.family_id == ^family_id)
+    |> order_by([r], desc: r.inserted_at)
+    |> preload(:name)
+    |> Repo.all()
+  end
+
+  @doc """
+  Deletes a rating if (and only if) it belongs to the given user in the given family.
+  """
+  def delete_user_rating_in_family(user_id, family_id, rating_id)
+      when is_binary(user_id) and is_binary(family_id) and is_binary(rating_id) do
+    case Repo.get_by(FamilyNameRating, id: rating_id, user_id: user_id, family_id: family_id) do
+      nil -> {:error, :not_found}
+      rating -> Repo.delete(rating)
+    end
+  end
+
+  @doc """
   Gets the next unrated name for a user within a family.
   Respects the threshold for non-parent groups.
 

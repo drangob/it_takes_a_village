@@ -99,6 +99,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
             rated_count={@rated_count}
             total_names={@total_names}
             is_parent={@membership.family_group.is_parent_group}
+            family_id={@family.id}
           />
         <% else %>
           <.completion_card total_names={@total_names} family={@family} membership={@membership} />
@@ -121,6 +122,17 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
     <%!-- Name card --%>
     <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]}>
+      <div class="w-full flex justify-end">
+        <.button
+          navigate={~p"/app/families/#{@family_id}/rate/history"}
+          variant="ghost"
+          size="sm"
+          class="opacity-80 hover:opacity-100"
+        >
+          <.icon name="hero-clock" class="size-4" /> Your ratings
+        </.button>
+      </div>
+
       <%!-- Gender badge --%>
       <div class="badge badge-outline mb-2">
         {gender_label(@current_name.gender)}
@@ -197,6 +209,9 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
       <div class="card-actions mt-4">
         <.link navigate={~p"/app/families/#{@family.id}"} class="btn btn-secondary">
           View Family
+        </.link>
+        <.link navigate={~p"/app/families/#{@family.id}/rate/history"} class="btn btn-ghost">
+          <.icon name="hero-clock" class="size-4" /> Your ratings
         </.link>
       </div>
     </.card>

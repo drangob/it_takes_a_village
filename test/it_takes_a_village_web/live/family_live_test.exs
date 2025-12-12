@@ -147,6 +147,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
 
       assert has_element?(view, "h1", "TestName")
       assert has_element?(view, "button", "Rate & Next")
+      assert has_element?(view, "a", "Your ratings")
     end
 
     test "shows back button when user has multiple families", %{conn: conn} do
@@ -187,6 +188,34 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> live(~p"/app/families/#{family.id}/rate")
 
       assert has_element?(view, "h2", "All done!")
+      assert has_element?(view, "a", "Your ratings")
+    end
+  end
+
+  describe "RatingHistoryLive" do
+    test "lists and deletes previous ratings", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      name = name_fixture(%{name: "TestName"})
+
+      membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
+      {:ok, rating} = ItTakesAVillage.Families.rate_name(membership, family, name.id, 7)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate/history")
+
+      assert has_element?(view, "#rating-history-page")
+      assert has_element?(view, "div", "TestName")
+      assert has_element?(view, "#delete-rating-#{rating.id}")
+
+      _html =
+        view
+        |> element("#delete-rating-#{rating.id}")
+        |> render_click()
+
+      refute has_element?(view, "#delete-rating-#{rating.id}")
     end
   end
 

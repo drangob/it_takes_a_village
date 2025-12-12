@@ -74,6 +74,7 @@ defmodule ItTakesAVillageWeb.Router do
       # Canonical family routes
       live "/families/:id", Family.DetailsLive, :index
       live "/families/:id/rate", Family.RateLive, :index
+      live "/families/:id/rate/history", Family.RatingHistoryLive, :index
       live "/families/:id/shortlist", Family.ShortlistLive, :index
     end
   end
