@@ -1,18 +1,45 @@
 <div class="min-h-screen bg-base-100" x-data="{ sidebarOpen: false }">
-  <%!-- Floating burger button (mobile only) --%>
-  <button
-    type="button"
-    @click="sidebarOpen = !sidebarOpen"
-    class="lg:hidden fixed top-4 right-4 z-50 btn btn-secondary btn-circle shadow-lg"
-    aria-label="Toggle menu"
-  >
-    <span x-show="!sidebarOpen">
-      <.icon name="hero-bars-3" class="size-6" />
-    </span>
-    <span x-show="sidebarOpen" style="display: none;">
-      <.icon name="hero-x-mark" class="size-6" />
-    </span>
-  </button>
+  <% back_button = Map.get(assigns, :back_button)
+
+  header_back =
+    case back_button do
+      {label, href} ->
+        %{href: href, label: "Back to #{to_string(label)}"}
+
+      _ ->
+        nil
+    end %>
+
+  <%!-- Reserved header bar --%>
+  <header class="fixed top-0 right-0 left-0 lg:left-64 z-40 h-16 bg-base-100/90 backdrop-blur">
+    <div class="h-full flex items-center justify-between px-4 lg:px-6">
+      <div class="flex items-center gap-2 min-w-0">
+        <.link
+          :if={header_back}
+          navigate={header_back.href}
+          class="btn btn-ghost btn-sm gap-2 min-w-0"
+        >
+          <.icon name="hero-arrow-left" class="size-4" />
+          <span class="truncate">{header_back.label}</span>
+        </.link>
+      </div>
+
+      <%!-- Burger (mobile only) --%>
+      <button
+        type="button"
+        @click="sidebarOpen = !sidebarOpen"
+        class="lg:hidden btn btn-secondary btn-circle shadow-sm"
+        aria-label="Toggle menu"
+      >
+        <span x-show="!sidebarOpen">
+          <.icon name="hero-bars-3" class="size-6" />
+        </span>
+        <span x-show="sidebarOpen" style="display: none;">
+          <.icon name="hero-x-mark" class="size-6" />
+        </span>
+      </button>
+    </div>
+  </header>
 
   <%!-- Overlay (mobile only) --%>
   <div
@@ -24,13 +51,13 @@
     x-transition:leave-start="opacity-100"
     x-transition:leave-end="opacity-0"
     @click.self="sidebarOpen = false"
-    class="lg:hidden fixed inset-0 z-40 bg-black/50"
+    class="lg:hidden fixed inset-0 z-50 bg-black/50"
     style="display: none;"
   />
 
   <%!-- Sidebar --%>
   <aside
-    class="fixed inset-y-0 left-0 z-40 w-64 bg-base-200 border-r border-base-300 transform transition-transform duration-200 -translate-x-full lg:translate-x-0"
+    class="fixed inset-y-0 left-0 z-60 w-64 bg-base-200 border-r border-base-300 transform transition-transform duration-200 -translate-x-full lg:translate-x-0 lg:z-40"
     x-bind:class="{ 'translate-x-0': sidebarOpen }"
   >
     <div class="flex flex-col h-full">
@@ -114,7 +141,7 @@
   </aside>
 
   <%!-- Main content --%>
-  <main class="lg:ml-64">
+  <main class="pt-16 lg:ml-64">
     <div class="p-6">
       <Layouts.flash_group flash={@flash} />
       {@inner_content}

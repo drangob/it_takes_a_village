@@ -75,6 +75,8 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
       is_parent = membership.family_group.is_parent_group
       group_form = to_form(%{"name" => "", "score_threshold" => "50"}, as: :group)
       families = Families.list_user_families(user)
+      has_multiple_families = length(families) > 1
+      back_button = if has_multiple_families, do: {"families", ~p"/app/families"}, else: nil
 
       {:ok,
        assign(socket,
@@ -86,7 +88,8 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
          show_group_modal: false,
          show_edit_group_modal: false,
          editing_group: nil,
-         has_multiple_families: length(families) > 1
+         has_multiple_families: has_multiple_families,
+         back_button: back_button
        )}
     end
   end
@@ -96,14 +99,6 @@ defmodule ItTakesAVillageWeb.Family.ShowLive do
     ~H"""
     <div class="max-w-6xl mx-auto">
       <div class="mb-8">
-        <%= if @has_multiple_families do %>
-          <.link
-            navigate={~p"/app/families"}
-            class="text-base-content/60 hover:text-base-content text-sm mb-2 flex items-center gap-1"
-          >
-            <.icon name="hero-arrow-left" class="size-4" /> Back to families
-          </.link>
-        <% end %>
         <h1 class="text-3xl font-bold">{@family.name}</h1>
       </div>
 

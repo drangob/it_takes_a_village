@@ -37,7 +37,21 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
     socket
     |> assign(family: family, membership: membership, skipped_ids: MapSet.new())
+    |> maybe_assign_back_button()
     |> assign_rating_state()
+  end
+
+  defp maybe_assign_back_button(%{assigns: %{current_user: user}} = socket) do
+    families = Families.list_user_families(user)
+    maybe_assign_back_button(socket, families)
+  end
+
+  defp maybe_assign_back_button(socket, families) when length(families) > 1 do
+    assign(socket, back_button: {"family picker", ~p"/app/families"})
+  end
+
+  defp maybe_assign_back_button(socket, _families) do
+    socket
   end
 
   defp assign_rating_state(socket) do
