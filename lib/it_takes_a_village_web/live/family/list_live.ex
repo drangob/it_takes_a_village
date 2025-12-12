@@ -45,29 +45,15 @@ defmodule ItTakesAVillageWeb.Family.ListLive do
         </.page_header>
       </div>
 
-      <%= if @families == [] do %>
-        <.card body_class={["items-center", "text-center", "py-12"]}>
-          <.empty_state
-            icon="hero-users"
-            title="No families yet"
-            subtitle="Create your first family to get started."
-          >
-            <:actions>
-              <.button phx-click="show_modal" variant="primary">Create Family</.button>
-            </:actions>
-          </.empty_state>
-        </.card>
-      <% else %>
-        <div class="grid gap-4">
-          <.card_link
-            :for={family <- @families}
-            navigate={~p"/app/families/#{family.id}"}
-            title={family.name}
-            subtitle={"#{length(family.groups)} group(s)"}
-          >
-          </.card_link>
-        </div>
-      <% end %>
+      <div class="grid gap-4">
+        <.card_link
+          :for={family <- @families}
+          navigate={~p"/app/families/#{family.id}"}
+          title={family.name}
+          subtitle={"#{length(family.groups)} group(s)"}
+        >
+        </.card_link>
+      </div>
     </.page>
 
     <%= if @show_modal do %>
