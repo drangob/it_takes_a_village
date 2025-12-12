@@ -37,8 +37,22 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
     socket
     |> assign(family: family, membership: membership, skipped_ids: MapSet.new())
+    |> assign(:loading_name?, not connected?(socket))
     |> maybe_assign_back_button()
-    |> assign_rating_state()
+    |> maybe_assign_rating_state()
+  end
+
+  defp maybe_assign_rating_state(socket) do
+    if connected?(socket) do
+      socket
+      |> assign(:loading_name?, false)
+      |> assign_rating_state()
+    else
+      # LiveView mounts twice on first load (disconnected + connected). Avoid
+      # firing random "next name" queries during the disconnected render, which
+      # causes a name to flash then change immediately after connect.
+      assign(socket, total_names: nil, rated_count: nil, current_name: nil, score: @default_score)
+    end
   end
 
   defp maybe_assign_back_button(%{assigns: %{current_user: user}} = socket) do
@@ -76,16 +90,26 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   def render(assigns) do
     ~H"""
     <div class="min-h-[80vh] flex flex-col items-center justify-center px-4">
-      <%= if @current_name do %>
-        <.rating_card
-          current_name={@current_name}
-          score={@score}
-          rated_count={@rated_count}
-          total_names={@total_names}
-          is_parent={@membership.family_group.is_parent_group}
-        />
+      <%= if @loading_name? do %>
+        <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]}>
+          <div class="mb-4 opacity-70">Loading next name…</div>
+          <div class="flex items-center gap-3">
+            <span class="loading loading-spinner loading-sm" />
+            <span class="text-sm opacity-60">Just a moment</span>
+          </div>
+        </.card>
       <% else %>
-        <.completion_card total_names={@total_names} family={@family} membership={@membership} />
+        <%= if @current_name do %>
+          <.rating_card
+            current_name={@current_name}
+            score={@score}
+            rated_count={@rated_count}
+            total_names={@total_names}
+            is_parent={@membership.family_group.is_parent_group}
+          />
+        <% else %>
+          <.completion_card total_names={@total_names} family={@family} membership={@membership} />
+        <% end %>
       <% end %>
     </div>
     """

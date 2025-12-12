@@ -79,6 +79,22 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
   end
 
   describe "RateLive" do
+    test "does not render a random name during the initial disconnected render", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      _name = name_fixture(%{name: "TestName"})
+
+      conn =
+        conn
+        |> log_in_user(user)
+        |> get(~p"/app/families/#{family.id}/rate")
+
+      html = html_response(conn, 200)
+
+      assert html =~ "Loading next name"
+      refute html =~ "TestName"
+    end
+
     test "renders rating interface", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
