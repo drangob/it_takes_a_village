@@ -46,6 +46,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> assign(:sort, :avg_desc)
     |> assign(:selected_group_ids, selected_group_ids)
     |> assign(:include_incomplete_parent_ratings?, false)
+    |> assign(:filters_open?, false)
     |> maybe_assign_back_button()
     |> assign_filters_form()
     |> load_shortlist()
@@ -98,6 +99,10 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
      |> assign(:selected_group_ids, MapSet.new())
      |> assign_filters_form()
      |> load_shortlist()}
+  end
+
+  def handle_event("toggle_filters", _params, socket) do
+    {:noreply, assign(socket, :filters_open?, not socket.assigns.filters_open?)}
   end
 
   defp apply_filters(socket, params) do
@@ -171,6 +176,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           threshold_pct={@threshold_pct}
           min_threshold_pct={@min_threshold_pct}
           include_incomplete_parent_ratings?={@include_incomplete_parent_ratings?}
+          filters_open?={@filters_open?}
         />
 
         <.shortlist_panel
@@ -189,150 +195,186 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   attr :threshold_pct, :integer, required: true
   attr :min_threshold_pct, :integer, required: true
   attr :include_incomplete_parent_ratings?, :boolean, required: true
+  attr :filters_open?, :boolean, required: true
 
   defp filters_panel(assigns) do
     ~H"""
     <.card class="border border-base-300">
-      <.form
-        for={@form}
-        id="shortlist-filters"
-        phx-change="filters"
-        class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
-      >
-        <div class="md:col-span-5">
-          <div class="flex items-center gap-2">
-            <label for="shortlist-threshold" class="text-sm font-medium">
-              Approval threshold:
-            </label>
-            <div class="text-sm opacity-60 tabular-nums">{@threshold_pct}%</div>
-          </div>
-          <input
-            id="shortlist-threshold"
-            type="range"
-            min={@min_threshold_pct}
-            max="100"
-            value={@threshold_pct}
-            name={@form[:threshold_pct].name}
-            phx-debounce="250"
-            class="range range-secondary mt-2 w-full"
+      <div class="md:hidden">
+        <button
+          id="shortlist-filters-toggle"
+          type="button"
+          phx-click="toggle_filters"
+          aria-controls="shortlist-filters-panel"
+          aria-expanded={to_string(@filters_open?)}
+          class={[
+            "w-full cursor-pointer select-none",
+            "flex items-center justify-between gap-3",
+            "rounded-xl px-3 py-3 border border-base-300 bg-base-200/50",
+            "hover:bg-base-200 transition-colors"
+          ]}
+        >
+          <span class="flex items-center gap-2 font-medium">
+            <.icon name="hero-funnel" class="size-4 opacity-70" /> Filters
+          </span>
+          <.icon
+            name="hero-chevron-down"
+            class={
+              "size-4 opacity-70 transition-transform" <>
+                if(@filters_open?, do: " rotate-180", else: "")
+            }
           />
-          <div class="flex justify-between text-[11px] opacity-60 mt-1">
-            <span>{@min_threshold_pct}%</span>
-            <span>100%</span>
+        </button>
+      </div>
+
+      <div
+        id="shortlist-filters-panel"
+        class={[
+          "pt-4 md:pt-0",
+          not @filters_open? && "hidden md:block"
+        ]}
+      >
+        <.form
+          for={@form}
+          id="shortlist-filters"
+          phx-change="filters"
+          class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
+        >
+          <div class="md:col-span-5">
+            <div class="flex items-center gap-2">
+              <label for="shortlist-threshold" class="text-sm font-medium">
+                Approval threshold:
+              </label>
+              <div class="text-sm opacity-60 tabular-nums">{@threshold_pct}%</div>
+            </div>
+            <input
+              id="shortlist-threshold"
+              type="range"
+              min={@min_threshold_pct}
+              max="100"
+              value={@threshold_pct}
+              name={@form[:threshold_pct].name}
+              phx-debounce="250"
+              class="range range-secondary mt-2 w-full"
+            />
+            <div class="flex justify-between text-[11px] opacity-60 mt-1">
+              <span>{@min_threshold_pct}%</span>
+              <span>100%</span>
+            </div>
           </div>
-        </div>
 
-        <div class="md:col-span-3 min-w-0">
-          <div class="fieldset mb-2">
-            <span class="label mb-1">Groups</span>
-            <div class="dropdown dropdown-bottom w-full min-w-0">
-              <div
-                tabindex="0"
-                role="button"
-                class={[
-                  "w-full min-w-0 input input-bordered flex items-center justify-between cursor-pointer",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary/40"
-                ]}
-              >
-                <span class="truncate text-sm flex-1 min-w-0">
-                  <%= if Enum.empty?(@selected_group_ids) do %>
-                    No groups selected
-                  <% else %>
-                    {@family.groups
-                    |> Enum.filter(&MapSet.member?(@selected_group_ids, &1.id))
-                    |> Enum.map(& &1.name)
-                    |> Enum.join(", ")}
-                  <% end %>
-                </span>
-                <.icon name="hero-chevron-down" class="size-4 opacity-70 shrink-0" />
-              </div>
-
-              <div
-                tabindex="0"
-                class={[
-                  "dropdown-content z-20 mt-2 p-3 w-full max-w-full",
-                  "shadow-lg bg-base-100 rounded-2xl border border-base-300"
-                ]}
-              >
-                <%!-- Marker so we can detect "none selected" when checkboxes are all unchecked --%>
-                <input type="hidden" name="filters[group_ids_present]" value="1" />
-
-                <div class="max-h-64 overflow-auto space-y-2 pr-1">
-                  <label
-                    :for={g <- @family.groups}
-                    class="flex items-center gap-3 cursor-pointer select-none"
-                  >
-                    <input
-                      type="checkbox"
-                      name="filters[group_ids][]"
-                      value={g.id}
-                      checked={MapSet.member?(@selected_group_ids, g.id)}
-                      class="checkbox checkbox-sm"
-                    />
-                    <span class="flex-1 truncate text-sm">{g.name}</span>
-                  </label>
+          <div class="md:col-span-3 min-w-0">
+            <div class="fieldset mb-2">
+              <span class="label mb-1">Groups</span>
+              <div class="dropdown dropdown-bottom w-full min-w-0">
+                <div
+                  tabindex="0"
+                  role="button"
+                  class={[
+                    "w-full min-w-0 input input-bordered flex items-center justify-between cursor-pointer",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary/40"
+                  ]}
+                >
+                  <span class="truncate text-sm flex-1 min-w-0">
+                    <%= if Enum.empty?(@selected_group_ids) do %>
+                      No groups selected
+                    <% else %>
+                      {@family.groups
+                      |> Enum.filter(&MapSet.member?(@selected_group_ids, &1.id))
+                      |> Enum.map(& &1.name)
+                      |> Enum.join(", ")}
+                    <% end %>
+                  </span>
+                  <.icon name="hero-chevron-down" class="size-4 opacity-70 shrink-0" />
                 </div>
 
-                <div class="mt-3 pt-3 border-t border-base-300 flex items-center justify-between">
-                  <.button type="button" phx-click="select_all_groups" variant="ghost" size="sm">
-                    All
-                  </.button>
-                  <.button type="button" phx-click="clear_groups" variant="ghost" size="sm">
-                    None
-                  </.button>
+                <div
+                  tabindex="0"
+                  class={[
+                    "dropdown-content z-20 mt-2 p-3 w-full max-w-full",
+                    "shadow-lg bg-base-100 rounded-2xl border border-base-300"
+                  ]}
+                >
+                  <%!-- Marker so we can detect "none selected" when checkboxes are all unchecked --%>
+                  <input type="hidden" name="filters[group_ids_present]" value="1" />
+
+                  <div class="max-h-64 overflow-auto space-y-2 pr-1">
+                    <label
+                      :for={g <- @family.groups}
+                      class="flex items-center gap-3 cursor-pointer select-none"
+                    >
+                      <input
+                        type="checkbox"
+                        name="filters[group_ids][]"
+                        value={g.id}
+                        checked={MapSet.member?(@selected_group_ids, g.id)}
+                        class="checkbox checkbox-sm"
+                      />
+                      <span class="flex-1 truncate text-sm">{g.name}</span>
+                    </label>
+                  </div>
+
+                  <div class="mt-3 pt-3 border-t border-base-300 flex items-center justify-between">
+                    <.button type="button" phx-click="select_all_groups" variant="ghost" size="sm">
+                      All
+                    </.button>
+                    <.button type="button" phx-click="clear_groups" variant="ghost" size="sm">
+                      None
+                    </.button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="md:col-span-2">
-          <.input
-            field={@form[:gender]}
-            type="select"
-            label="Gender"
-            options={gender_options()}
-            class="select select-bordered w-full"
-          />
-        </div>
-
-        <div class="md:col-span-2">
-          <.input
-            field={@form[:sort]}
-            type="select"
-            label="Sort"
-            options={sort_options()}
-            class="select select-bordered w-full"
-          />
-        </div>
-
-        <div class="md:col-span-8">
-          <.input
-            field={@form[:q]}
-            type="search"
-            label="Search"
-            placeholder="e.g. Ava"
-            phx-debounce="250"
-            class="input input-bordered w-full"
-          />
-        </div>
-
-        <div class="md:col-span-4 min-w-0">
-          <div class="fieldset mb-2">
-            <span class="label mb-1 hidden md:block md:invisible">&#8203;</span>
-            <label class="h-12 flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                name="filters[include_incomplete]"
-                value="true"
-                checked={@include_incomplete_parent_ratings?}
-                class="checkbox checkbox-sm"
-              />
-              <span class="text-sm">Include names not rated by all parents</span>
-            </label>
+          <div class="md:col-span-2">
+            <.input
+              field={@form[:gender]}
+              type="select"
+              label="Gender"
+              options={gender_options()}
+              class="select select-bordered w-full"
+            />
           </div>
-        </div>
-      </.form>
+
+          <div class="md:col-span-2">
+            <.input
+              field={@form[:sort]}
+              type="select"
+              label="Sort"
+              options={sort_options()}
+              class="select select-bordered w-full"
+            />
+          </div>
+
+          <div class="md:col-span-8">
+            <.input
+              field={@form[:q]}
+              type="search"
+              label="Search"
+              placeholder="e.g. Ava"
+              phx-debounce="250"
+              class="input input-bordered w-full"
+            />
+          </div>
+
+          <div class="md:col-span-4 min-w-0">
+            <div class="fieldset mb-2">
+              <span class="label mb-1 hidden md:block md:invisible">&#8203;</span>
+              <label class="h-12 flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="filters[include_incomplete]"
+                  value="true"
+                  checked={@include_incomplete_parent_ratings?}
+                  class="checkbox checkbox-sm"
+                />
+                <span class="text-sm">Include names not rated by all parents</span>
+              </label>
+            </div>
+          </div>
+        </.form>
+      </div>
     </.card>
     """
   end
