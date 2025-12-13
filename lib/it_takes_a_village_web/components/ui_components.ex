@@ -46,11 +46,12 @@ defmodule ItTakesAVillageWeb.UIComponents do
   attr :variant, :atom, values: [:default, :danger], default: :default
   attr :class, :any, default: []
   attr :body_class, :any, default: []
+  attr :rest, :global, include: ~w(x-data x-bind x-on x-show x-cloak)
   slot :inner_block, required: true
 
   def card(assigns) do
     ~H"""
-    <div class={["card", card_variant_class(@variant), @class]}>
+    <div class={["card", card_variant_class(@variant), @class]} {@rest}>
       <div class={["card-body", @body_class]}>
         {render_slot(@inner_block)}
       </div>

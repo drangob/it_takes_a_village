@@ -96,9 +96,6 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
           <.rating_card
             current_name={@current_name}
             score={@score}
-            rated_count={@rated_count}
-            total_names={@total_names}
-            is_parent={@membership.family_group.is_parent_group}
             family_id={@family.id}
           />
         <% else %>
@@ -111,17 +108,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
   defp rating_card(assigns) do
     ~H"""
-    <%!-- Progress indicator (parents only) --%>
-    <div :if={@is_parent} class="w-full max-w-sm mb-8">
-      <div class="flex justify-between text-sm opacity-70 mb-2">
-        <span>{@rated_count} rated</span>
-        <span>{@total_names - @rated_count} remaining</span>
-      </div>
-      <progress class="progress progress-secondary w-full" value={@rated_count} max={@total_names} />
-    </div>
-
-    <%!-- Name card --%>
-    <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]}>
+    <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]} x-data={"{ score: #{@score} }"}>
       <div class="w-full flex justify-end">
         <.button
           navigate={~p"/app/families/#{@family_id}/rate/history"}
@@ -144,17 +131,15 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
       </h1>
 
       <%!-- Score display --%>
-      <div class="text-6xl font-bold text-secondary mb-4">
-        {@score}
-      </div>
+      <div class="text-6xl font-bold text-secondary mb-4" x-text="score"></div>
 
       <%!-- Slider --%>
-      <form phx-change="update_score" class="w-full px-4 mb-6">
+      <div class="w-full px-4 mb-6">
         <input
           type="range"
           min="0"
           max="10"
-          value={@score}
+          x-model="score"
           class="range range-secondary range-lg"
           name="score"
         />
@@ -163,20 +148,15 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
           <span>5</span>
           <span>10</span>
         </div>
-      </form>
+      </div>
 
       <%!-- Actions --%>
-      <div class="card-actions w-full">
-        <.button
-          type="button"
-          phx-click="submit_rating"
-          variant="secondary"
-          size="lg"
-          class="flex-1"
-        >
+      <form phx-submit="submit_rating" class="card-actions w-full">
+        <input type="hidden" name="score" x-bind:value="score" />
+        <.button type="submit" variant="secondary" size="lg" class="flex-1">
           <.icon name="hero-check" class="size-5" /> Rate & Next
         </.button>
-      </div>
+      </form>
 
       <.button
         type="button"
@@ -219,27 +199,21 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   end
 
   @impl true
-  def handle_event("update_score", %{"score" => score}, socket) do
-    validated_score =
-      score
-      |> String.to_integer()
-      |> max(FamilyNameRating.min_score())
-      |> min(FamilyNameRating.max_score())
-
-    {:noreply, assign(socket, :score, validated_score)}
-  end
-
-  @impl true
   def handle_event("submit_rating", _params, %{assigns: %{current_name: nil}} = socket) do
     {:noreply, put_flash(socket, :error, "No name to rate")}
   end
 
-  def handle_event("submit_rating", _params, socket) do
+  def handle_event("submit_rating", %{"score" => score_str}, socket) do
+    score =
+      score_str
+      |> String.to_integer()
+      |> max(FamilyNameRating.min_score())
+      |> min(FamilyNameRating.max_score())
+
     %{
       family: family,
       membership: membership,
       current_name: name,
-      score: score,
       rated_count: rated_count,
       skipped_ids: skipped_ids
     } = socket.assigns
