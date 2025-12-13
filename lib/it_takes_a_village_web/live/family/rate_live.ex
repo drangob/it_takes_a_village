@@ -7,6 +7,15 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
   @default_score 5
 
+  # Thumb rating score mappings (integers as per schema)
+  @thumb_scores %{
+    "hate" => 0,
+    "dislike" => 3,
+    "neutral" => 5,
+    "like" => 8,
+    "love" => 10
+  }
+
   @impl true
   def mount(%{"id" => family_id}, _session, socket) do
     user = socket.assigns.current_user
@@ -35,9 +44,13 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
       Families.subscribe_to_family(family)
     end
 
+    # Feature flag: set to true to use old slider UI, false for new thumb buttons
+    use_slider_ui? = false
+
     socket
     |> assign(family: family, membership: membership, skipped_ids: MapSet.new())
     |> assign(:loading_name?, not connected?(socket))
+    |> assign(:use_slider_ui?, use_slider_ui?)
     |> maybe_assign_back_button()
     |> maybe_assign_rating_state()
   end
@@ -93,11 +106,18 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
         </.card>
       <% else %>
         <%= if @current_name do %>
-          <.rating_card
-            current_name={@current_name}
-            score={@score}
-            family_id={@family.id}
-          />
+          <%= if @use_slider_ui? do %>
+            <.slider_rating_card
+              current_name={@current_name}
+              score={@score}
+              family_id={@family.id}
+            />
+          <% else %>
+            <.thumb_rating_card
+              current_name={@current_name}
+              family_id={@family.id}
+            />
+          <% end %>
         <% else %>
           <.completion_card total_names={@total_names} family={@family} membership={@membership} />
         <% end %>
@@ -106,9 +126,100 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     """
   end
 
-  defp rating_card(assigns) do
+  defp thumb_rating_card(assigns) do
     ~H"""
-    <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]} x-data={"{ score: #{@score} }"}>
+    <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]}>
+      <div class="w-full flex justify-end">
+        <.button
+          navigate={~p"/app/families/#{@family_id}/rate/history"}
+          variant="ghost"
+          size="sm"
+          class="opacity-80 hover:opacity-100"
+        >
+          <.icon name="hero-clock" class="size-4" /> Your ratings
+        </.button>
+      </div>
+
+      <%!-- Gender badge --%>
+      <div class="badge badge-outline mb-2">
+        {gender_label(@current_name.gender)}
+      </div>
+
+      <%!-- Name display --%>
+      <h1 class="text-5xl font-bold tracking-tight mb-8">
+        {@current_name.name}
+      </h1>
+
+      <%!-- Thumb rating buttons --%>
+      <div class="flex gap-2 w-full justify-center mb-6">
+        <button
+          type="button"
+          phx-click="thumb_rate"
+          phx-value-rating="hate"
+          class="btn btn-circle btn-lg btn-error btn-outline hover:btn-error"
+          title="Hate it (0/10)"
+        >
+          <.icon name="hero-hand-thumb-down" class="size-6" />
+          <.icon name="hero-hand-thumb-down" class="size-4 -ml-3 -mt-2" />
+        </button>
+        <button
+          type="button"
+          phx-click="thumb_rate"
+          phx-value-rating="dislike"
+          class="btn btn-circle btn-lg btn-warning btn-outline hover:btn-warning"
+          title="Dislike (3/10)"
+        >
+          <.icon name="hero-hand-thumb-down" class="size-6" />
+        </button>
+        <button
+          type="button"
+          phx-click="thumb_rate"
+          phx-value-rating="neutral"
+          class="btn btn-circle btn-lg btn-ghost border-base-content/20 hover:bg-base-200"
+          title="Neutral (5/10)"
+        >
+          <.icon name="hero-minus" class="size-6" />
+        </button>
+        <button
+          type="button"
+          phx-click="thumb_rate"
+          phx-value-rating="like"
+          class="btn btn-circle btn-lg btn-info btn-outline hover:btn-info"
+          title="Like (8/10)"
+        >
+          <.icon name="hero-hand-thumb-up" class="size-6" />
+        </button>
+        <button
+          type="button"
+          phx-click="thumb_rate"
+          phx-value-rating="love"
+          class="btn btn-circle btn-lg btn-success btn-outline hover:btn-success"
+          title="Love it! (10/10)"
+        >
+          <.icon name="hero-hand-thumb-up" class="size-6" />
+          <.icon name="hero-hand-thumb-up" class="size-4 -ml-3 -mt-2" />
+        </button>
+      </div>
+
+      <.button
+        type="button"
+        phx-click="skip_name"
+        variant="ghost"
+        size="sm"
+      >
+        Skip for now
+      </.button>
+    </.card>
+    """
+  end
+
+  defp slider_rating_card(assigns) do
+    ~H"""
+    <.card
+      class={["w-full", "max-w-sm"]}
+      body_class={["items-center", "text-center"]}
+      x-data={"{ score: #{@score} }"}
+    >
       <div class="w-full flex justify-end">
         <.button
           navigate={~p"/app/families/#{@family_id}/rate/history"}
@@ -221,6 +332,38 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     case Families.rate_name(membership, family, name.id, score) do
       {:ok, _rating} ->
         # Remove from skipped if it was there, since it's now rated
+        skipped_ids = MapSet.delete(skipped_ids, name.id)
+
+        {:noreply,
+         assign(socket,
+           current_name: Families.get_next_unrated_name(membership, family, skipped_ids),
+           rated_count: rated_count + 1,
+           score: @default_score,
+           skipped_ids: skipped_ids
+         )}
+
+      {:error, _changeset} ->
+        {:noreply, put_flash(socket, :error, "Something went wrong. Please try again.")}
+    end
+  end
+
+  def handle_event("thumb_rate", _params, %{assigns: %{current_name: nil}} = socket) do
+    {:noreply, put_flash(socket, :error, "No name to rate")}
+  end
+
+  def handle_event("thumb_rate", %{"rating" => rating_key}, socket) do
+    score = Map.get(@thumb_scores, rating_key, 5)
+
+    %{
+      family: family,
+      membership: membership,
+      current_name: name,
+      rated_count: rated_count,
+      skipped_ids: skipped_ids
+    } = socket.assigns
+
+    case Families.rate_name(membership, family, name.id, score) do
+      {:ok, _rating} ->
         skipped_ids = MapSet.delete(skipped_ids, name.id)
 
         {:noreply,

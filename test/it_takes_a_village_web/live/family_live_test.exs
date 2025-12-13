@@ -146,7 +146,9 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> live(~p"/app/families/#{family.id}/rate")
 
       assert has_element?(view, "h1", "TestName")
-      assert has_element?(view, "button", "Rate & Next")
+      # Thumb rating buttons
+      assert has_element?(view, "button[phx-value-rating='love']")
+      assert has_element?(view, "button[phx-value-rating='hate']")
       assert has_element?(view, "a", "Your ratings")
     end
 
