@@ -2,10 +2,10 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
   @moduledoc """
   Builds the Ecto query used by the **family shortlist** screen.
 
-  The shortlist is “names that are approved by a group”, where approval is:
+  The shortlist is "names that are approved by a group", where approval is:
 
   - take ratings for a chosen set of users (either selected groups, or the parent group)
-  - aggregate per name (avg / count / min / max)
+  - aggregate per name (avg / count)
   - keep only names whose average score is above a threshold
   - optionally filter by name search (`q`) and gender
   - optionally sort by avg, viewer score, or name
@@ -48,13 +48,13 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
     min_score = threshold_pct_to_min_score(threshold_pct)
     selected_user_ids = selected_user_ids_subquery(family_id, group_ids)
-    agg = agg_subquery(family_id, selected_user_ids, min_score)
+    rating_stats = rating_stats_subquery(family_id, selected_user_ids, min_score)
 
     Name
-    |> base_query(agg, family_id, viewer_user_id)
+    |> base_query(rating_stats, family_id, viewer_user_id)
     |> maybe_filter_by_query(q)
     |> maybe_filter_by_gender(gender)
-    |> order_by(^order_by_for(sort))
+    |> order_by(^sort_clause(sort))
   end
 
   # --- Normalisation ---------------------------------------------------------
@@ -113,9 +113,11 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
   defp parent_user_ids_subquery(family_id) when is_binary(family_id) do
     FamilyGroup
-    |> where([g], g.family_id == ^family_id and g.is_parent_group == true)
-    |> join(:inner, [g], m in FamilyMembership, on: m.family_group_id == g.id)
-    |> select([_g, m], m.user_id)
+    |> where([group], group.family_id == ^family_id and group.is_parent_group == true)
+    |> join(:inner, [group], membership in FamilyMembership,
+      on: membership.family_group_id == group.id
+    )
+    |> select([_group, membership], membership.user_id)
   end
 
   defp group_user_ids_subquery(family_id, group_ids)
@@ -123,51 +125,51 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     group_ids = Enum.filter(group_ids, &is_binary/1)
 
     FamilyMembership
-    |> join(:inner, [m], g in FamilyGroup, on: m.family_group_id == g.id)
-    |> where([_m, g], g.family_id == ^family_id and g.id in ^group_ids)
-    |> select([m, _g], m.user_id)
+    |> join(:inner, [membership], group in FamilyGroup,
+      on: membership.family_group_id == group.id
+    )
+    |> where([_membership, group], group.family_id == ^family_id and group.id in ^group_ids)
+    |> select([membership, _group], membership.user_id)
   end
 
-  # --- Step 2: aggregate ratings per name -----------------------------------
+  # --- Step 2: aggregate ratings per name --------------------------------------
 
-  defp agg_subquery(family_id, selected_user_ids, min_score) when is_binary(family_id) do
+  defp rating_stats_subquery(family_id, selected_user_ids, min_score) when is_binary(family_id) do
     FamilyNameRating
-    |> where([r], r.family_id == ^family_id)
-    |> where([r], r.user_id in subquery(selected_user_ids))
-    |> group_by([r], r.name_id)
-    |> having([r], avg(r.score) >= ^min_score)
-    |> select([r], %{
-      name_id: r.name_id,
-      avg_score: type(avg(r.score), :float),
-      ratings_count: count(r.id),
-      min_score: min(r.score),
-      max_score: max(r.score)
+    |> where([rating], rating.family_id == ^family_id)
+    |> where([rating], rating.user_id in subquery(selected_user_ids))
+    |> group_by([rating], rating.name_id)
+    |> having([rating], avg(rating.score) >= ^min_score)
+    |> select([rating], %{
+      name_id: rating.name_id,
+      avg_score: type(avg(rating.score), :float),
+      ratings_count: count(rating.id)
     })
   end
 
-  # --- Step 3: join aggregate onto names (+ viewer rating) ------------------
+  # --- Step 3: join rating stats onto names (+ viewer rating) -----------------
 
-  defp base_query(queryable, agg, family_id, viewer_user_id)
+  defp base_query(names, rating_stats, family_id, viewer_user_id)
        when is_binary(family_id) and is_binary(viewer_user_id) do
-    from n in queryable,
-      join: a in subquery(agg),
-      on: a.name_id == n.id,
-      left_join: vr in FamilyNameRating,
-      on: vr.family_id == ^family_id and vr.user_id == ^viewer_user_id and vr.name_id == n.id,
+    from name in names,
+      join: stats in subquery(rating_stats),
+      on: stats.name_id == name.id,
+      left_join: viewer_rating in FamilyNameRating,
+      on:
+        viewer_rating.family_id == ^family_id and viewer_rating.user_id == ^viewer_user_id and
+          viewer_rating.name_id == name.id,
       select: %{
-        id: n.id,
-        name: n,
+        id: name.id,
+        name: name,
         rank:
           fragment(
             "row_number() OVER (ORDER BY ? DESC, ? DESC)",
-            a.avg_score,
-            a.ratings_count
+            stats.avg_score,
+            stats.ratings_count
           ),
-        avg_score: a.avg_score,
-        ratings_count: a.ratings_count,
-        min_score: a.min_score,
-        max_score: a.max_score,
-        viewer_score: vr.score
+        avg_score: stats.avg_score,
+        ratings_count: stats.ratings_count,
+        viewer_score: viewer_rating.score
       }
   end
 
@@ -175,36 +177,35 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
   defp maybe_filter_by_query(query, nil), do: query
 
-  defp maybe_filter_by_query(query, q) when is_binary(q) do
-    q = "%" <> q <> "%"
-    where(query, [n, _a, _vr], ilike(n.name, ^q))
+  defp maybe_filter_by_query(query, search_term) when is_binary(search_term) do
+    pattern = "%" <> search_term <> "%"
+    where(query, [name, _stats, _viewer_rating], ilike(name.name, ^pattern))
   end
 
-  defp maybe_filter_by_gender(query, nil), do: query
-  defp maybe_filter_by_gender(query, []), do: query
-
-  defp maybe_filter_by_gender(query, genders) when is_list(genders) do
-    where(query, [n, _a, _vr], n.gender in ^genders)
+  defp maybe_filter_by_gender(query, genders) when is_list(genders) and genders != [] do
+    where(query, [name, _stats, _viewer_rating], name.gender in ^genders)
   end
 
-  defp maybe_filter_by_gender(query, gender) do
-    where(query, [n, _a, _vr], n.gender == ^gender)
+  defp maybe_filter_by_gender(query, gender) when is_binary(gender) do
+    where(query, [name, _stats, _viewer_rating], name.gender == ^gender)
   end
+
+  defp maybe_filter_by_gender(query, _), do: query
 
   # --- Sorting ---------------------------------------------------------------
 
-  defp order_by_for(:name_asc), do: [asc: dynamic([n, _a, _vr], n.name)]
+  defp sort_clause(:name_asc), do: [asc: dynamic([name, _stats, _viewer_rating], name.name)]
 
-  defp order_by_for(:viewer_score_desc),
-    do: [desc_nulls_last: dynamic([_n, _a, vr], vr.score)]
+  defp sort_clause(:viewer_score_desc),
+    do: [desc_nulls_last: dynamic([_name, _stats, viewer_rating], viewer_rating.score)]
 
-  defp order_by_for(:avg_desc),
+  defp sort_clause(:avg_desc),
     do: [
-      desc: dynamic([_n, a, _vr], a.avg_score),
-      desc: dynamic([_n, a, _vr], a.ratings_count)
+      desc: dynamic([_name, stats, _viewer_rating], stats.avg_score),
+      desc: dynamic([_name, stats, _viewer_rating], stats.ratings_count)
     ]
 
-  defp order_by_for(_), do: order_by_for(:avg_desc)
+  defp sort_clause(_), do: sort_clause(:avg_desc)
 
   # --- Tiny helpers ----------------------------------------------------------
 

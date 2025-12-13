@@ -169,6 +169,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
         <.shortlist_panel
           rows={@streams.shortlist}
+          rows_count={@rows_count}
           sort={@sort}
         />
       </div>
@@ -314,21 +315,20 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   end
 
   attr :rows, :any, required: true
+  attr :rows_count, :integer, required: true
   attr :sort, :atom, required: true
 
   defp shortlist_panel(assigns) do
     ~H"""
     <.card class="border border-base-300">
+      <.empty_state
+        :if={@rows_count == 0}
+        icon="hero-list-bullet"
+        title="No names meet this threshold"
+        subtitle="Try lowering the threshold or clearing filters."
+      />
       <div id="shortlist" phx-update="stream" class="divide-y divide-base-300">
-        <div id="shortlist-empty" class="hidden only:block">
-          <.empty_state
-            icon="hero-list-bullet"
-            title="No names meet this threshold"
-            subtitle="Try lowering the threshold or clearing filters."
-          />
-        </div>
-
-        <div :for={{dom_id, row} <- @rows} id={dom_id} class="py-4">
+        <div :for={{dom_id, row} <- @rows} id={dom_id}>
           <.shortlist_row row={row} sort={@sort} />
         </div>
       </div>
@@ -341,77 +341,38 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
   defp shortlist_row(assigns) do
     ~H"""
-    <button
-      type="button"
-      class="w-full text-left group"
-      phx-click={
-        JS.toggle(to: "#shortlist-details-#{@row.id}")
-        |> JS.toggle_class("rotate-180", to: "#shortlist-chevron-#{@row.id}")
-      }
-    >
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <div :if={@sort == :avg_desc} class="badge badge-neutral font-mono tabular-nums">
-              {"#" <> to_string(@row.rank)}
-            </div>
-            <div class="text-lg font-semibold truncate">{@row.name.name}</div>
-            <span class="badge badge-outline">{gender_label(@row.name.gender)}</span>
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 py-4">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <div :if={@sort == :avg_desc} class="badge badge-neutral font-mono tabular-nums">
+            {"#" <> to_string(@row.rank)}
           </div>
-
-          <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
-            <span class="badge badge-secondary font-mono tabular-nums">
-              {format_score(@row.avg_score)}/10
-            </span>
-            <span class="text-base-content/60">
-              {@row.ratings_count} rating(s)
-            </span>
-            <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
-              · You: <span class="font-mono tabular-nums">{@row.viewer_score}/10</span>
-            </span>
-          </div>
+          <div class="text-lg font-semibold truncate">{@row.name.name}</div>
+          <span class="badge badge-outline">{gender_label(@row.name.gender)}</span>
         </div>
 
-        <div class="flex-none w-full md:w-56">
-          <progress
-            class="progress progress-secondary w-full"
-            value={@row.avg_score}
-            max="10"
-          />
-          <div class="mt-2 text-xs opacity-60 flex items-center justify-between">
-            <span>0</span>
-            <span>10</span>
-          </div>
+        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+          <span class="badge badge-secondary font-mono tabular-nums">
+            {format_score(@row.avg_score)}/10
+          </span>
+          <span class="text-base-content/60">
+            {@row.ratings_count} rating(s)
+          </span>
+          <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
+            · You: <span class="font-mono tabular-nums">{@row.viewer_score}/10</span>
+          </span>
         </div>
       </div>
 
-      <div class="mt-3 text-xs opacity-60 flex items-center gap-2">
-        <span class="group-hover:opacity-100 opacity-80 transition-opacity">
-          Toggle details
-        </span>
-        <span id={"shortlist-chevron-#{@row.id}"} class="transition-transform duration-200">
-          <.icon name="hero-chevron-down" class="size-4 opacity-70" />
-        </span>
-      </div>
-    </button>
-
-    <div id={"shortlist-details-#{@row.id}"} class="mt-4 rounded-box bg-base-200 p-4 hidden">
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div>
-          <div class="text-xs opacity-60">Range</div>
-          <div class="font-mono tabular-nums">
-            {@row.min_score}–{@row.max_score}
-          </div>
-        </div>
-        <div>
-          <div class="text-xs opacity-60">Avg</div>
-          <div class="font-mono tabular-nums">{format_score(@row.avg_score)}/10</div>
-        </div>
-        <div>
-          <div class="text-xs opacity-60">Your score</div>
-          <div class="font-mono tabular-nums">
-            {if is_nil(@row.viewer_score), do: "—", else: "#{@row.viewer_score}/10"}
-          </div>
+      <div class="flex-none w-full md:w-56">
+        <progress
+          class="progress progress-secondary w-full"
+          value={@row.avg_score}
+          max="10"
+        />
+        <div class="mt-2 text-xs opacity-60 flex items-center justify-between">
+          <span>0</span>
+          <span>10</span>
         </div>
       </div>
     </div>
