@@ -78,7 +78,7 @@ defmodule ItTakesAVillageWeb.OnboardingLive do
         {:noreply,
          socket
          |> put_flash(:info, "Family created successfully!")
-         |> push_navigate(to: ~p"/app/families/#{family.id}")}
+         |> push_navigate(to: ~p"/app/families/#{family.id}/rate")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, form: to_form(changeset, as: :family))}

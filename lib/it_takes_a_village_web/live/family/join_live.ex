@@ -21,11 +21,11 @@ defmodule ItTakesAVillageWeb.Family.JoinLive do
         already_member = user && Families.get_user_membership(user, group.family) != nil
 
         if already_member do
-          # Already a member, redirect to family
+          # Already a member, redirect to rate
           {:ok,
            socket
            |> put_flash(:info, "You're already a member of this family!")
-           |> push_navigate(to: ~p"/app/families/#{group.family.id}")}
+           |> push_navigate(to: ~p"/app/families/#{group.family.id}/rate")}
         else
           {:ok,
            assign(socket,
@@ -100,7 +100,7 @@ defmodule ItTakesAVillageWeb.Family.JoinLive do
         {:noreply,
          socket
          |> put_flash(:info, "Welcome to #{family.name}!")
-         |> push_navigate(to: ~p"/app/families/#{family.id}")}
+         |> push_navigate(to: ~p"/app/families/#{family.id}/rate")}
 
       {:error, :invalid_token} ->
         {:noreply, put_flash(socket, :error, "This invite link is no longer valid")}
@@ -111,7 +111,7 @@ defmodule ItTakesAVillageWeb.Family.JoinLive do
         {:noreply,
          socket
          |> put_flash(:info, "You're already a member of this group!")
-         |> push_navigate(to: ~p"/app/families/#{family.id}")}
+         |> push_navigate(to: ~p"/app/families/#{family.id}/rate")}
     end
   end
 end
