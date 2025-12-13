@@ -427,12 +427,34 @@ defmodule ItTakesAVillage.Families do
 
     excluded_list = MapSet.to_list(excluded_ids)
 
-    Name
-    |> where([n], n.id not in subquery(rated_name_ids))
-    |> where([n], n.id not in ^excluded_list)
-    |> order_by(fragment("RANDOM()"))
-    |> limit(1)
-    |> Repo.one()
+    # Names rated by OTHER parents in the family (prioritise these)
+    other_parent_rated_name_ids =
+      FamilyNameRating
+      |> where([r], r.family_id == ^family_id)
+      |> where([r], r.user_id != ^user_id)
+      |> where([r], r.user_id in subquery(parent_user_ids_subquery(family_id)))
+      |> select([r], r.name_id)
+
+    # First try: names rated by other parents but not by current user
+    case Name
+         |> where([n], n.id in subquery(other_parent_rated_name_ids))
+         |> where([n], n.id not in subquery(rated_name_ids))
+         |> where([n], n.id not in ^excluded_list)
+         |> order_by(fragment("RANDOM()"))
+         |> limit(1)
+         |> Repo.one() do
+      nil ->
+        # Fallback: any unrated name
+        Name
+        |> where([n], n.id not in subquery(rated_name_ids))
+        |> where([n], n.id not in ^excluded_list)
+        |> order_by(fragment("RANDOM()"))
+        |> limit(1)
+        |> Repo.one()
+
+      name ->
+        name
+    end
   end
 
   defp get_next_unrated_name_for_group(user_id, family, threshold, excluded_ids) do
