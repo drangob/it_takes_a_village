@@ -172,7 +172,10 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
             <%= if @is_parent and length(group.memberships) > 0 do %>
               <div class="mt-3 pt-3 border-t border-base-content/10">
                 <div class="flex flex-wrap gap-2">
-                  <span :for={m <- group.memberships} class="badge badge-neutral gap-1 pr-1">
+                  <span
+                    :for={m <- group.memberships}
+                    class={["badge badge-neutral gap-1", m.user_id != @current_user.id && "pr-1"]}
+                  >
                     {m.user.name || m.user.email}
                     <%= if m.user_id != @current_user.id do %>
                       <.button

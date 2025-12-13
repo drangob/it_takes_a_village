@@ -28,6 +28,8 @@ import topbar from "../vendor/topbar"
 import Alpine from "alpinejs"
 // Overlay scrollbars
 import { OverlayScrollbars } from "overlayscrollbars"
+// Clipboard with fallbacks
+import copy from "clipboard-copy"
 // Auth completion handler for Clerk OAuth flow
 import "./auth"
 
@@ -45,7 +47,7 @@ window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
 // Handle copy to clipboard events from LiveView
 window.addEventListener("phx:copy_to_clipboard", (e) => {
-  navigator.clipboard.writeText(e.detail.text)
+  copy(e.detail.text)
 })
 
 // connect if there are any LiveViews on the page
