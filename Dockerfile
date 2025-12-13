@@ -6,7 +6,7 @@ ARG DEBIAN_VERSION=bookworm-20250428-slim
 ARG BUILDER_IMAGE="hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"
 ARG RUNNER_IMAGE="debian:${DEBIAN_VERSION}"
 
-FROM ${BUILDER_IMAGE} as builder
+FROM ${BUILDER_IMAGE} AS builder
 
 # Install build dependencies
 RUN apt-get update -y && apt-get install -y build-essential git curl \
@@ -34,17 +34,17 @@ RUN mkdir config
 COPY config/config.exs config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
-# Copy assets
+# Copy application code and assets
 COPY priv priv
 COPY assets assets
+COPY lib lib
+
+# Compile application (generates colocated hooks in _build)
+RUN mix compile
 
 # Install npm dependencies and compile assets
 RUN npm ci --prefix assets --progress=false --no-audit --loglevel=error || true
 RUN mix assets.deploy
-
-# Compile the release
-COPY lib lib
-RUN mix compile
 
 # Copy runtime config
 COPY config/runtime.exs config/
@@ -63,9 +63,9 @@ RUN apt-get update -y && \
 # Set the locale
 RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen
 
-ENV LANG en_US.UTF-8
-ENV LANGUAGE en_US:en
-ENV LC_ALL en_US.UTF-8
+ENV LANG=en_US.UTF-8
+ENV LANGUAGE=en_US:en
+ENV LC_ALL=en_US.UTF-8
 
 WORKDIR /app
 RUN chown nobody /app
@@ -80,5 +80,5 @@ COPY --from=builder --chown=nobody:root /app/_build/${MIX_ENV}/rel/it_takes_a_vi
 USER nobody
 
 # Run migrations and start the Phoenix server
-CMD /app/bin/migrate && /app/bin/server
+CMD ["/bin/sh", "-c", "/app/bin/migrate && /app/bin/server"]
 

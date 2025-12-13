@@ -6,7 +6,7 @@ This project uses GitHub Actions for automated testing, security auditing, and r
 
 ### CI Pipeline (`ci.yml`)
 
-Runs on every push to `main` and all pull requests. The pipeline consists of three jobs:
+Runs on every push to `main` and all pull requests. The pipeline consists of four jobs:
 
 #### 1. Test Job
 - **Matrix Testing**: Tests across multiple Elixir (1.18, 1.19) and OTP (27, 28) versions
@@ -30,6 +30,11 @@ Runs on every push to `main` and all pull requests. The pipeline consists of thr
 - **Dependency Audit**: Scans for known security vulnerabilities in dependencies
 - Uses `mix_audit` to check against the Elixir Security Advisory Database
 
+#### 4. Docker Build Job
+- **Validates Dockerfile**: Ensures the Docker image builds successfully
+- **Build Caching**: Uses GitHub Actions cache for faster subsequent builds
+- Does not push the image (validation only)
+
 ### Release Pipeline (`release.yml`)
 
 Triggers when you push a version tag (e.g., `v1.0.0`):
@@ -39,10 +44,13 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Creates a GitHub release with:
-- Compiled production code
-- Optimised and minified assets
-- Deployment instructions
+#### 1. Create Release Job
+- Creates a GitHub release with deployment instructions
+
+#### 2. Docker Build & Push Job
+- **Builds Docker image**: Multi-stage build with optimised production release
+- **Pushes to GHCR**: Published to `ghcr.io/dhorbury/it_takes_a_village`
+- **Tags**: Semantic versioning (e.g., `1.0.0`, `1.0`, `latest`)
 
 ### Dependency Updates (`dependabot.yml`)
 
@@ -85,13 +93,45 @@ mix deps.audit                  # Security audit
 mix ecto.test.reset             # Reset test DB to clean state
 ```
 
+## Docker Deployment
+
+The project includes Docker support for production deployments:
+
+### Using docker-compose
+
+```bash
+# Pull and run with docker-compose
+IMAGE_TAG=1.0.0 docker compose up -d
+
+# Or build locally
+docker compose build app
+docker compose up -d
+```
+
+### Required Environment Variables
+
+```bash
+SECRET_KEY_BASE=<generate with: mix phx.gen.secret>
+PHX_HOST=your-domain.com
+CLERK_ISSUER=https://your-clerk-instance.clerk.accounts.dev
+CLERK_PUBLISHABLE_KEY=pk_...
+CLERK_SECRET_KEY=sk_...
+# Optional (defaults provided):
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=it_takes_a_village_prod
+PORT=4000
+```
+
+### Image Tags
+
+- `ghcr.io/dhorbury/it_takes_a_village:latest` - Latest release
+- `ghcr.io/dhorbury/it_takes_a_village:1.0.0` - Specific version
+- `ghcr.io/dhorbury/it_takes_a_village:1.0` - Minor version (latest patch)
+
 ## Required Secrets
 
-No additional secrets are required for the basic CI/CD pipeline. If deploying to a platform, you may need:
-
-- `DEPLOY_KEY` or similar for your hosting platform
-- Database credentials for production
-- API keys for external services
+No additional secrets are required for the basic CI/CD pipeline. The release pipeline uses the built-in `GITHUB_TOKEN` for GHCR authentication.
 
 ## Status Badges
 
