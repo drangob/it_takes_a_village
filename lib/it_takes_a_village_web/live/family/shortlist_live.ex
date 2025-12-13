@@ -45,6 +45,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> assign(:sort_param, "avg_desc")
     |> assign(:sort, :avg_desc)
     |> assign(:selected_group_ids, selected_group_ids)
+    |> assign(:include_incomplete_parent_ratings?, false)
     |> maybe_assign_back_button()
     |> assign_filters_form()
     |> load_shortlist()
@@ -127,6 +128,10 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> assign(:sort_param, sort_param)
     |> assign(:sort, parse_sort(sort_param))
     |> assign(:selected_group_ids, parse_selected_group_ids(socket, params))
+    |> assign(
+      :include_incomplete_parent_ratings?,
+      Map.get(params, "include_incomplete") == "true"
+    )
   end
 
   defp parse_selected_group_ids(socket, params) do
@@ -165,6 +170,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           selected_group_ids={@selected_group_ids}
           threshold_pct={@threshold_pct}
           min_threshold_pct={@min_threshold_pct}
+          include_incomplete_parent_ratings?={@include_incomplete_parent_ratings?}
         />
 
         <.shortlist_panel
@@ -182,6 +188,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   attr :selected_group_ids, :any, required: true
   attr :threshold_pct, :integer, required: true
   attr :min_threshold_pct, :integer, required: true
+  attr :include_incomplete_parent_ratings?, :boolean, required: true
 
   defp filters_panel(assigns) do
     ~H"""
@@ -299,7 +306,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           />
         </div>
 
-        <div class="md:col-span-12">
+        <div class="md:col-span-8">
           <.input
             field={@form[:q]}
             type="search"
@@ -308,6 +315,22 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
             phx-debounce="250"
             class="input input-bordered w-full"
           />
+        </div>
+
+        <div class="md:col-span-4 min-w-0">
+          <div class="fieldset mb-2">
+            <span class="label mb-1 hidden md:block md:invisible">&#8203;</span>
+            <label class="h-12 flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                name="filters[include_incomplete]"
+                value="true"
+                checked={@include_incomplete_parent_ratings?}
+                class="checkbox checkbox-sm"
+              />
+              <span class="text-sm">Include names not rated by all parents</span>
+            </label>
+          </div>
         </div>
       </.form>
     </.card>
@@ -391,7 +414,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           group_ids: MapSet.to_list(selected_group_ids),
           gender: socket.assigns.gender,
           q: socket.assigns.q,
-          sort: socket.assigns.sort
+          sort: socket.assigns.sort,
+          include_incomplete_parent_ratings?: socket.assigns.include_incomplete_parent_ratings?
         )
       end
 
@@ -408,7 +432,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           "gender" => socket.assigns.gender_param,
           "q" => socket.assigns.q,
           "sort" => socket.assigns.sort_param,
-          "group_ids" => MapSet.to_list(socket.assigns.selected_group_ids)
+          "group_ids" => MapSet.to_list(socket.assigns.selected_group_ids),
+          "include_incomplete" => to_string(socket.assigns.include_incomplete_parent_ratings?)
         },
         as: :filters
       )

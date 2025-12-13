@@ -8,6 +8,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
   - aggregate per name (avg / count)
   - keep only names whose average score is above a threshold
   - optionally filter by name search (`q`) and gender
+  - optionally filter to only names rated by all parents (default behaviour)
   - optionally sort by avg, viewer score, or name
 
   This module exists to keep `ItTakesAVillage.Families` readable: the context calls
@@ -24,7 +25,8 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
           q: String.t() | nil,
           gender: atom() | [atom()] | nil,
           sort: atom(),
-          group_ids: [String.t()] | nil
+          group_ids: [String.t()] | nil,
+          include_incomplete_parent_ratings?: boolean()
         ]
 
   @doc """
@@ -43,17 +45,20 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
       q: q,
       gender: gender,
       sort: sort,
-      group_ids: group_ids
+      group_ids: group_ids,
+      include_incomplete_parent_ratings?: include_incomplete_parent_ratings?
     } = normalize_opts(opts)
 
     min_score = threshold_pct_to_min_score(threshold_pct)
     selected_user_ids = selected_user_ids_subquery(family_id, group_ids)
     rating_stats = rating_stats_subquery(family_id, selected_user_ids, min_score)
+    parent_rating_counts = parent_rating_counts_subquery(family_id)
 
     Name
-    |> base_query(rating_stats, family_id, viewer_user_id)
+    |> base_query(rating_stats, parent_rating_counts, family_id, viewer_user_id)
     |> maybe_filter_by_query(q)
     |> maybe_filter_by_gender(gender)
+    |> filter_by_rating_completeness(include_incomplete_parent_ratings?, family_id)
     |> order_by(^sort_clause(sort))
   end
 
@@ -86,12 +91,16 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
         _ -> nil
       end
 
+    include_incomplete_parent_ratings? =
+      Keyword.get(opts, :include_incomplete_parent_ratings?, false) == true
+
     %{
       threshold_pct: threshold_pct,
       q: q,
       gender: gender,
       sort: sort,
-      group_ids: group_ids
+      group_ids: group_ids,
+      include_incomplete_parent_ratings?: include_incomplete_parent_ratings?
     }
   end
 
@@ -100,7 +109,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     threshold_pct / FamilyNameRating.max_score()
   end
 
-  # --- Step 1: which users contribute? --------------------------------------
+  # --- User selection ---------------------------------------------------------
 
   defp selected_user_ids_subquery(family_id, group_ids)
        when is_binary(family_id) and is_list(group_ids) do
@@ -132,7 +141,27 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     |> select([membership, _group], membership.user_id)
   end
 
-  # --- Step 2: aggregate ratings per name --------------------------------------
+  # --- Subqueries --------------------------------------------------------------
+
+  # Counts how many parents have rated each name (for completeness filter)
+  defp parent_rating_counts_subquery(family_id) when is_binary(family_id) do
+    parent_ids = parent_user_ids_subquery(family_id)
+
+    FamilyNameRating
+    |> where([rating], rating.family_id == ^family_id)
+    |> where([rating], rating.user_id in subquery(parent_ids))
+    |> group_by([rating], rating.name_id)
+    |> select([rating], %{name_id: rating.name_id, count: count(rating.id)})
+  end
+
+  # Total number of parents in the family (for completeness comparison)
+  defp total_parent_count_subquery(family_id) when is_binary(family_id) do
+    parent_ids = parent_user_ids_subquery(family_id)
+
+    FamilyMembership
+    |> where([membership], membership.user_id in subquery(parent_ids))
+    |> select([membership], count(membership.id))
+  end
 
   defp rating_stats_subquery(family_id, selected_user_ids, min_score) when is_binary(family_id) do
     FamilyNameRating
@@ -147,13 +176,15 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     })
   end
 
-  # --- Step 3: join rating stats onto names (+ viewer rating) -----------------
+  # --- Base query -------------------------------------------------------------
 
-  defp base_query(names, rating_stats, family_id, viewer_user_id)
+  defp base_query(names, rating_stats, parent_rating_counts, family_id, viewer_user_id)
        when is_binary(family_id) and is_binary(viewer_user_id) do
     from name in names,
       join: stats in subquery(rating_stats),
       on: stats.name_id == name.id,
+      left_join: parent_counts in subquery(parent_rating_counts),
+      on: parent_counts.name_id == name.id,
       left_join: viewer_rating in FamilyNameRating,
       on:
         viewer_rating.family_id == ^family_id and viewer_rating.user_id == ^viewer_user_id and
@@ -169,6 +200,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
           ),
         avg_score: stats.avg_score,
         ratings_count: stats.ratings_count,
+        parent_ratings_count: coalesce(parent_counts.count, 0),
         viewer_score: viewer_rating.score
       }
   end
@@ -179,30 +211,46 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
   defp maybe_filter_by_query(query, search_term) when is_binary(search_term) do
     pattern = "%" <> search_term <> "%"
-    where(query, [name, _stats, _viewer_rating], ilike(name.name, ^pattern))
+    where(query, [name, _stats, _parent_counts, _viewer_rating], ilike(name.name, ^pattern))
   end
 
   defp maybe_filter_by_gender(query, genders) when is_list(genders) and genders != [] do
-    where(query, [name, _stats, _viewer_rating], name.gender in ^genders)
+    where(query, [name, _stats, _parent_counts, _viewer_rating], name.gender in ^genders)
   end
 
   defp maybe_filter_by_gender(query, gender) when is_binary(gender) do
-    where(query, [name, _stats, _viewer_rating], name.gender == ^gender)
+    where(query, [name, _stats, _parent_counts, _viewer_rating], name.gender == ^gender)
   end
 
   defp maybe_filter_by_gender(query, _), do: query
 
+  # When include_incomplete_parent_ratings? is true, skip the filter (show all)
+  defp filter_by_rating_completeness(query, _include? = true, _family_id), do: query
+
+  # Default: show only names rated by all parents
+  defp filter_by_rating_completeness(query, _include?, family_id) do
+    where(
+      query,
+      [_name, _stats, parent_counts, _viewer_rating],
+      parent_counts.count == subquery(total_parent_count_subquery(family_id))
+    )
+  end
+
   # --- Sorting ---------------------------------------------------------------
 
-  defp sort_clause(:name_asc), do: [asc: dynamic([name, _stats, _viewer_rating], name.name)]
+  defp sort_clause(:name_asc),
+    do: [asc: dynamic([name, _stats, _parent_counts, _viewer_rating], name.name)]
 
   defp sort_clause(:viewer_score_desc),
-    do: [desc_nulls_last: dynamic([_name, _stats, viewer_rating], viewer_rating.score)]
+    do: [
+      desc_nulls_last:
+        dynamic([_name, _stats, _parent_counts, viewer_rating], viewer_rating.score)
+    ]
 
   defp sort_clause(:avg_desc),
     do: [
-      desc: dynamic([_name, stats, _viewer_rating], stats.avg_score),
-      desc: dynamic([_name, stats, _viewer_rating], stats.ratings_count)
+      desc: dynamic([_name, stats, _parent_counts, _viewer_rating], stats.avg_score),
+      desc: dynamic([_name, stats, _parent_counts, _viewer_rating], stats.ratings_count)
     ]
 
   defp sort_clause(_), do: sort_clause(:avg_desc)
