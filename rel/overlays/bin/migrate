@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+cd -P -- "$(dirname -- "$0")"
+exec ./it_takes_a_village eval ItTakesAVillage.Release.migrate
