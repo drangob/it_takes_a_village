@@ -166,5 +166,63 @@ defmodule ItTakesAVillage.Families.RatingTest do
 
       assert Families.get_next_unrated_name(member_membership, family) == nil
     end
+
+    test "returns nil when not all parents have rated the name" do
+      parent1 = user_fixture()
+      family = family_fixture(parent1)
+      parent1_membership = Families.get_user_membership(parent1, family)
+
+      # Add a second parent
+      parent2 = user_fixture()
+      parent_group = Families.get_parent_group(family)
+      {:ok, _} = Families.join_by_invite_token(parent2, parent_group.invite_token)
+
+      # Create a subgroup with 0% threshold (any score is fine)
+      group = group_fixture(family, %{score_threshold: 0})
+      member = user_fixture()
+      {:ok, _} = Families.join_by_invite_token(member, group.invite_token)
+      member_membership = Families.get_user_membership(member, family)
+
+      name = name_fixture()
+
+      # Only parent1 rates the name (parent2 hasn't rated yet)
+      {:ok, _} = Families.rate_name(parent1_membership, family, name.id, 10)
+
+      # Subgroup member should NOT see the name until all parents have rated
+      assert Families.get_next_unrated_name(member_membership, family) == nil
+    end
+
+    test "returns name once all parents have rated" do
+      parent1 = user_fixture()
+      family = family_fixture(parent1)
+      parent1_membership = Families.get_user_membership(parent1, family)
+
+      # Add a second parent
+      parent2 = user_fixture()
+      parent_group = Families.get_parent_group(family)
+      {:ok, _} = Families.join_by_invite_token(parent2, parent_group.invite_token)
+      parent2_membership = Families.get_user_membership(parent2, family)
+
+      # Create a subgroup with 50% threshold
+      group = group_fixture(family, %{score_threshold: 50})
+      member = user_fixture()
+      {:ok, _} = Families.join_by_invite_token(member, group.invite_token)
+      member_membership = Families.get_user_membership(member, family)
+
+      name = name_fixture()
+
+      # Parent1 rates the name high
+      {:ok, _} = Families.rate_name(parent1_membership, family, name.id, 8)
+
+      # Still not visible (only 1 of 2 parents rated)
+      assert Families.get_next_unrated_name(member_membership, family) == nil
+
+      # Parent2 also rates (above threshold)
+      {:ok, _} = Families.rate_name(parent2_membership, family, name.id, 7)
+
+      # Now subgroup member should see the name
+      next = Families.get_next_unrated_name(member_membership, family)
+      assert next.id == name.id
+    end
   end
 end

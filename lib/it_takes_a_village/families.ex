@@ -455,14 +455,22 @@ defmodule ItTakesAVillage.Families do
 
     parent_membership_ids = FamilyMembership.parent_ids_query(family.id)
 
+    # Count total parents in family
+    total_parent_count =
+      FamilyMembership
+      |> where([m], m.id in subquery(parent_membership_ids))
+      |> select([m], count(m.id))
+
     # Convert threshold percentage (0-100) to score (0-10)
     min_score = threshold / FamilyNameRating.max_score()
 
+    # Names where avg >= threshold AND all parents have rated
     name_ids_above_threshold =
       FamilyNameRating
       |> where([r], r.family_membership_id in subquery(parent_membership_ids))
       |> group_by([r], r.name_id)
       |> having([r], avg(r.score) >= ^min_score)
+      |> having([r], count(r.id) == subquery(total_parent_count))
       |> select([r], r.name_id)
 
     excluded_list = MapSet.to_list(excluded_ids)
