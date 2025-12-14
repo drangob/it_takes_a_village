@@ -123,4 +123,85 @@ defmodule ItTakesAVillage.Families.MembershipTest do
       assert Families.get_membership(Ecto.UUID.generate()) == nil
     end
   end
+
+  describe "move_member/3" do
+    test "parent can move member to another group" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family)
+      new_user = user_fixture()
+
+      {:ok, _} = Families.join_by_invite_token(new_user, group.invite_token)
+      target_membership = Families.get_user_membership(new_user, family)
+      actor_membership = Families.get_membership(Families.get_user_membership(owner, family).id)
+      parent_group = Families.get_parent_group(family)
+
+      {:ok, updated} = Families.move_member(actor_membership, target_membership, parent_group.id)
+
+      assert updated.family_group_id == parent_group.id
+    end
+
+    test "non-parent cannot move members" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family)
+      non_parent = user_fixture()
+      target_user = user_fixture()
+
+      {:ok, _} = Families.join_by_invite_token(non_parent, group.invite_token)
+      {:ok, _} = Families.join_by_invite_token(target_user, group.invite_token)
+
+      actor_membership =
+        Families.get_membership(Families.get_user_membership(non_parent, family).id)
+
+      target_membership = Families.get_user_membership(target_user, family)
+      parent_group = Families.get_parent_group(family)
+
+      assert {:error, :not_a_parent} =
+               Families.move_member(actor_membership, target_membership, parent_group.id)
+    end
+
+    test "cannot move last parent out of parent group" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family)
+
+      actor_membership = Families.get_membership(Families.get_user_membership(owner, family).id)
+
+      assert {:error, :last_parent} =
+               Families.move_member(actor_membership, actor_membership, group.id)
+    end
+
+    test "can move parent when other parents remain" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      second_parent = user_fixture()
+      non_parent_group = group_fixture(family)
+      parent_group = Families.get_parent_group(family)
+
+      # Add second parent to parent group
+      {:ok, _} = Families.join_by_invite_token(second_parent, parent_group.invite_token)
+
+      actor_membership = Families.get_membership(Families.get_user_membership(owner, family).id)
+
+      {:ok, updated} =
+        Families.move_member(actor_membership, actor_membership, non_parent_group.id)
+
+      assert updated.family_group_id == non_parent_group.id
+    end
+
+    test "returns error for non-existent target group" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family)
+      new_user = user_fixture()
+
+      {:ok, _} = Families.join_by_invite_token(new_user, group.invite_token)
+      target_membership = Families.get_user_membership(new_user, family)
+      actor_membership = Families.get_membership(Families.get_user_membership(owner, family).id)
+
+      assert {:error, :group_not_found} =
+               Families.move_member(actor_membership, target_membership, Ecto.UUID.generate())
+    end
+  end
 end
