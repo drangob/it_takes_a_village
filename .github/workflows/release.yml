@@ -6,39 +6,9 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
   packages: write
 
 jobs:
-  release:
-    name: Create Release
-    runs-on: ubuntu-22.04
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Extract version from tag
-        id: get_version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
-      
-      - name: Create GitHub Release
-        uses: actions/create-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ github.ref }}
-          release_name: Release ${{ steps.get_version.outputs.VERSION }}
-          draft: false
-          prerelease: false
-          body: |
-            Release version ${{ steps.get_version.outputs.VERSION }}
-            
-            ## Docker
-            ```bash
-            docker pull ghcr.io/${{ github.repository }}:${{ steps.get_version.outputs.VERSION }}
-            ```
-
   docker:
     name: Build & Push Docker Image
     runs-on: ubuntu-22.04
