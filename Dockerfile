@@ -77,6 +77,9 @@ ENV PHX_SERVER="true"
 # Copy the release from builder
 COPY --from=builder --chown=nobody:root /app/_build/${MIX_ENV}/rel/it_takes_a_village ./
 
+# Ensure scripts are executable
+RUN chmod +x /app/bin/*
+
 USER nobody
 
 # Run migrations and start the Phoenix server
