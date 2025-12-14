@@ -26,7 +26,7 @@ defmodule ItTakesAVillageWeb.Family.RatingHistoryLive do
   defp setup(socket, membership) do
     family = membership.family_group.family
 
-    ratings = Families.list_user_ratings_in_family(membership.user_id, family.id)
+    ratings = Families.list_membership_ratings(membership)
 
     socket
     |> assign(family: family, membership: membership, ratings_count: length(ratings))
@@ -101,9 +101,9 @@ defmodule ItTakesAVillageWeb.Family.RatingHistoryLive do
 
   @impl true
   def handle_event("delete_rating", %{"id" => rating_id}, socket) do
-    %{family: family, membership: membership, ratings_count: ratings_count} = socket.assigns
+    %{membership: membership, ratings_count: ratings_count} = socket.assigns
 
-    case Families.delete_user_rating_in_family(membership.user_id, family.id, rating_id) do
+    case Families.delete_membership_rating(membership, rating_id) do
       {:ok, rating} ->
         {:noreply,
          socket

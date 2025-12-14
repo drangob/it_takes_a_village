@@ -97,26 +97,27 @@ defmodule ItTakesAVillage.FamiliesTest do
     test "creates a new rating" do
       user = user_fixture()
       family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
       name = name_fixture()
 
-      {:ok, rating} = Families.rate_name(user, family, name.id, 8)
+      {:ok, rating} = Families.rate_name(membership, family, name.id, 8)
 
       assert rating.score == 8
-      assert rating.user_id == user.id
-      assert rating.family_id == family.id
+      assert rating.family_membership_id == membership.id
       assert rating.name_id == name.id
     end
 
     test "updates an existing rating" do
       user = user_fixture()
       family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
       name = name_fixture()
 
-      {:ok, _} = Families.rate_name(user, family, name.id, 5)
-      {:ok, rating} = Families.rate_name(user, family, name.id, 9)
+      {:ok, _} = Families.rate_name(membership, family, name.id, 5)
+      {:ok, rating} = Families.rate_name(membership, family, name.id, 9)
 
       assert rating.score == 9
-      assert Families.count_rated_names(user, family) == 1
+      assert Families.count_rated_names(membership) == 1
     end
   end
 
@@ -124,20 +125,22 @@ defmodule ItTakesAVillage.FamiliesTest do
     test "returns unrated name for parent" do
       user = user_fixture()
       family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
       name = name_fixture()
 
-      next_name = Families.get_next_unrated_name(user, family)
+      next_name = Families.get_next_unrated_name(membership, family)
       assert next_name.id == name.id
     end
 
     test "returns nil when all names are rated" do
       user = user_fixture()
       family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
       name = name_fixture()
 
-      {:ok, _} = Families.rate_name(user, family, name.id, 7)
+      {:ok, _} = Families.rate_name(membership, family, name.id, 7)
 
-      assert is_nil(Families.get_next_unrated_name(user, family))
+      assert is_nil(Families.get_next_unrated_name(membership, family))
     end
   end
 
@@ -171,6 +174,25 @@ defmodule ItTakesAVillage.FamiliesTest do
 
       assert {:error, :last_member} = Families.leave_family(owner, family)
     end
+
+    test "cascades deletion of user's ratings" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family)
+      new_user = user_fixture()
+
+      {:ok, _} = Families.join_by_invite_token(new_user, group.invite_token)
+      membership = Families.get_user_membership(new_user, family)
+      name = name_fixture()
+
+      {:ok, _rating} = Families.rate_name(membership, family, name.id, 8)
+      assert Families.count_rated_names(membership) == 1
+
+      :ok = Families.leave_family(new_user, family)
+
+      # Ratings should be deleted via membership cascade
+      assert Families.get_rating_by_membership(membership.id, name.id) == nil
+    end
   end
 
   describe "delete_family/2" do
@@ -191,6 +213,41 @@ defmodule ItTakesAVillage.FamiliesTest do
       {:ok, _} = Families.join_by_invite_token(new_user, group.invite_token)
 
       assert {:error, :has_other_members} = Families.delete_family(owner, family)
+    end
+
+    test "cascades deletion of all ratings in family" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      membership = Families.get_user_membership(owner, family)
+      name = name_fixture()
+
+      {:ok, _rating} = Families.rate_name(membership, family, name.id, 7)
+      assert Families.count_rated_names(membership) == 1
+
+      {:ok, _} = Families.delete_family(owner, family)
+
+      # Ratings should be deleted via family cascade
+      assert Families.get_rating_by_membership(membership.id, name.id) == nil
+    end
+  end
+
+  describe "remove_member/1" do
+    test "cascades deletion of member's ratings" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family)
+      new_user = user_fixture()
+
+      {:ok, membership} = Families.join_by_invite_token(new_user, group.invite_token)
+      name = name_fixture()
+
+      {:ok, _rating} = Families.rate_name(membership, family, name.id, 9)
+      assert Families.count_rated_names(membership) == 1
+
+      {:ok, _} = Families.remove_member(membership)
+
+      # Ratings should be deleted via membership cascade
+      assert Families.get_rating_by_membership(membership.id, name.id) == nil
     end
   end
 end

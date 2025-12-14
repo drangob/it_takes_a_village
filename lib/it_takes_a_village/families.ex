@@ -156,7 +156,7 @@ defmodule ItTakesAVillage.Families do
   Adds a user to a group.
   """
   def add_member(group, user) do
-    %FamilyMembership{family_group_id: group.id, user_id: user.id}
+    %FamilyMembership{family_group_id: group.id, user_id: user.id, family_id: group.family_id}
     |> FamilyMembership.changeset(%{})
     |> Repo.insert()
   end
@@ -298,41 +298,26 @@ defmodule ItTakesAVillage.Families do
   @doc """
   Creates or updates a rating for a name by a user within a family.
   Broadcasts to all family subscribers when any member rates a name.
-
-  Accepts either a user struct (queries membership) or a pre-loaded membership (preferred).
   """
   def rate_name(%FamilyMembership{} = membership, family, name_id, score) do
-    result = do_rate_name(membership.user_id, family.id, name_id, score)
+    result =
+      case get_rating_by_membership(membership.id, name_id) do
+        nil ->
+          %FamilyNameRating{family_membership_id: membership.id}
+          |> FamilyNameRating.create_changeset(%{name_id: name_id, score: score})
+          |> Repo.insert()
+
+        rating ->
+          rating
+          |> FamilyNameRating.update_changeset(%{score: score})
+          |> Repo.update()
+      end
 
     if match?({:ok, _}, result) do
       broadcast_rating(family, name_id)
     end
 
     result
-  end
-
-  def rate_name(%{id: user_id}, family, name_id, score) do
-    result = do_rate_name(user_id, family.id, name_id, score)
-
-    if match?({:ok, _}, result) do
-      broadcast_rating(family, name_id)
-    end
-
-    result
-  end
-
-  defp do_rate_name(user_id, family_id, name_id, score) do
-    case get_rating(user_id, family_id, name_id) do
-      nil ->
-        %FamilyNameRating{user_id: user_id, family_id: family_id}
-        |> FamilyNameRating.create_changeset(%{name_id: name_id, score: score})
-        |> Repo.insert()
-
-      rating ->
-        rating
-        |> FamilyNameRating.update_changeset(%{score: score})
-        |> Repo.update()
-    end
   end
 
   @doc """
@@ -355,33 +340,32 @@ defmodule ItTakesAVillage.Families do
   end
 
   @doc """
-  Gets a rating by user, family, and name.
+  Gets a rating by membership and name.
   """
-  def get_rating(user_id, family_id, name_id) do
-    Repo.get_by(FamilyNameRating, user_id: user_id, family_id: family_id, name_id: name_id)
+  def get_rating_by_membership(membership_id, name_id) do
+    Repo.get_by(FamilyNameRating, family_membership_id: membership_id, name_id: name_id)
   end
 
   @doc """
-  Lists all ratings created by the given user in the given family (newest first).
+  Lists all ratings for the given membership (newest first).
 
   Preloads the associated name for display in templates.
   """
-  def list_user_ratings_in_family(user_id, family_id)
-      when is_binary(user_id) and is_binary(family_id) do
+  def list_membership_ratings(%FamilyMembership{} = membership) do
     FamilyNameRating
-    |> where([r], r.user_id == ^user_id and r.family_id == ^family_id)
+    |> where([r], r.family_membership_id == ^membership.id)
     |> order_by([r], desc: r.inserted_at)
     |> preload(:name)
     |> Repo.all()
   end
 
   @doc """
-  Deletes a rating if (and only if) it belongs to the given user in the given family.
+  Deletes a rating if (and only if) it belongs to the given membership.
   Broadcasts to family subscribers on successful deletion.
   """
-  def delete_user_rating_in_family(user_id, family_id, rating_id)
-      when is_binary(user_id) and is_binary(family_id) and is_binary(rating_id) do
-    case Repo.get_by(FamilyNameRating, id: rating_id, user_id: user_id, family_id: family_id) do
+  def delete_membership_rating(%FamilyMembership{} = membership, rating_id)
+      when is_binary(rating_id) do
+    case Repo.get_by(FamilyNameRating, id: rating_id, family_membership_id: membership.id) do
       nil ->
         {:error, :not_found}
 
@@ -389,7 +373,7 @@ defmodule ItTakesAVillage.Families do
         result = Repo.delete(rating)
 
         if match?({:ok, _}, result) do
-          broadcast_rating_by_family_id(family_id, rating.name_id)
+          broadcast_rating_by_family_id(membership.family_id, rating.name_id)
         end
 
         result
@@ -400,17 +384,17 @@ defmodule ItTakesAVillage.Families do
   Gets the next unrated name for a user within a family.
   Respects the threshold for non-parent groups.
 
-  Accepts either a user struct (queries membership) or a pre-loaded membership (preferred).
+  Requires a pre-loaded membership with family_group.
   Optional `excluded_ids` (MapSet) allows temporarily skipping specific names.
   """
   def get_next_unrated_name(membership, family, excluded_ids \\ MapSet.new())
 
   def get_next_unrated_name(%FamilyMembership{} = membership, family, excluded_ids) do
     if membership.family_group.is_parent_group do
-      get_next_unrated_name_for_parent(membership.user_id, family.id, excluded_ids)
+      get_next_unrated_name_for_parent(membership, family.id, excluded_ids)
     else
       get_next_unrated_name_for_group(
-        membership.user_id,
+        membership,
         family,
         membership.family_group.score_threshold,
         excluded_ids
@@ -423,27 +407,22 @@ defmodule ItTakesAVillage.Families do
     get_next_unrated_name(membership, family, excluded_ids)
   end
 
-  defp parent_user_ids_subquery(family_id) when is_binary(family_id) do
-    FamilyGroup
-    |> where([g], g.family_id == ^family_id and g.is_parent_group == true)
-    |> join(:inner, [g], m in FamilyMembership, on: m.family_group_id == g.id)
-    |> select([g, m], m.user_id)
-  end
-
-  defp get_next_unrated_name_for_parent(user_id, family_id, excluded_ids) do
+  defp get_next_unrated_name_for_parent(membership, family_id, excluded_ids) do
     rated_name_ids =
       FamilyNameRating
-      |> where([r], r.user_id == ^user_id and r.family_id == ^family_id)
+      |> where([r], r.family_membership_id == ^membership.id)
       |> select([r], r.name_id)
 
     excluded_list = MapSet.to_list(excluded_ids)
 
     # Names rated by OTHER parents in the family (prioritise these)
+    other_parent_membership_ids =
+      FamilyMembership.parent_ids_query(family_id)
+      |> where([m, _g], m.id != ^membership.id)
+
     other_parent_rated_name_ids =
       FamilyNameRating
-      |> where([r], r.family_id == ^family_id)
-      |> where([r], r.user_id != ^user_id)
-      |> where([r], r.user_id in subquery(parent_user_ids_subquery(family_id)))
+      |> where([r], r.family_membership_id in subquery(other_parent_membership_ids))
       |> select([r], r.name_id)
 
     # First try: names rated by other parents but not by current user
@@ -468,21 +447,20 @@ defmodule ItTakesAVillage.Families do
     end
   end
 
-  defp get_next_unrated_name_for_group(user_id, family, threshold, excluded_ids) do
+  defp get_next_unrated_name_for_group(membership, family, threshold, excluded_ids) do
     rated_name_ids =
       FamilyNameRating
-      |> where([r], r.user_id == ^user_id and r.family_id == ^family.id)
+      |> where([r], r.family_membership_id == ^membership.id)
       |> select([r], r.name_id)
 
-    parent_user_ids = parent_user_ids_subquery(family.id)
+    parent_membership_ids = FamilyMembership.parent_ids_query(family.id)
 
     # Convert threshold percentage (0-100) to score (0-10)
     min_score = threshold / FamilyNameRating.max_score()
 
     name_ids_above_threshold =
       FamilyNameRating
-      |> where([r], r.family_id == ^family.id)
-      |> where([r], r.user_id in subquery(parent_user_ids))
+      |> where([r], r.family_membership_id in subquery(parent_membership_ids))
       |> group_by([r], r.name_id)
       |> having([r], avg(r.score) >= ^min_score)
       |> select([r], r.name_id)
@@ -515,21 +493,16 @@ defmodule ItTakesAVillage.Families do
   """
   def list_shortlist_names(%FamilyMembership{} = membership, family, opts \\ []) do
     family.id
-    |> ShortlistQuery.build(membership.user_id, opts)
+    |> ShortlistQuery.build(membership.id, opts)
     |> Repo.all()
   end
 
   @doc """
-  Returns the count of names rated by a user in a family.
-  Accepts either a user struct or user_id.
+  Returns the count of names rated by a membership.
   """
-  def count_rated_names(%{id: user_id}, family) do
-    count_rated_names(user_id, family)
-  end
-
-  def count_rated_names(user_id, family) when is_binary(user_id) do
+  def count_rated_names(%FamilyMembership{} = membership) do
     FamilyNameRating
-    |> where([r], r.user_id == ^user_id and r.family_id == ^family.id)
+    |> where([r], r.family_membership_id == ^membership.id)
     |> Repo.aggregate(:count)
   end
 end

@@ -14,9 +14,8 @@ defmodule ItTakesAVillage.Families.FamilyNameRating do
   schema "family_name_ratings" do
     field :score, :integer
 
-    belongs_to :user, ItTakesAVillage.Accounts.User
+    belongs_to :family_membership, ItTakesAVillage.Families.FamilyMembership
     belongs_to :name, ItTakesAVillage.Names.Name
-    belongs_to :family, ItTakesAVillage.Families.Family
 
     timestamps()
   end
@@ -32,7 +31,7 @@ defmodule ItTakesAVillage.Families.FamilyNameRating do
       greater_than_or_equal_to: @min_score,
       less_than_or_equal_to: @max_score
     )
-    |> unique_constraint([:user_id, :name_id, :family_id])
+    |> unique_constraint([:family_membership_id, :name_id])
   end
 
   @doc """

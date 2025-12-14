@@ -10,7 +10,7 @@ defmodule ItTakesAVillage.Families.Family do
 
     belongs_to :created_by, ItTakesAVillage.Accounts.User
     has_many :groups, ItTakesAVillage.Families.FamilyGroup
-    has_many :ratings, ItTakesAVillage.Families.FamilyNameRating
+    has_many :memberships, ItTakesAVillage.Families.FamilyMembership
 
     timestamps()
   end

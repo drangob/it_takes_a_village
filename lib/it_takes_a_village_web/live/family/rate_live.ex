@@ -79,7 +79,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
     assign(socket,
       total_names: Names.count_names(),
-      rated_count: Families.count_rated_names(membership.user_id, family),
+      rated_count: Families.count_rated_names(membership),
       current_name: Families.get_next_unrated_name(membership, family, skipped_ids),
       score: @default_score
     )

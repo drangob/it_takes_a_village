@@ -4,7 +4,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
   The shortlist is "names that are approved by a group", where approval is:
 
-  - take ratings for a chosen set of users (either selected groups, or the parent group)
+  - take ratings for a chosen set of memberships (either selected groups, or the parent group)
   - aggregate per name (avg / count)
   - keep only names whose average score is above a threshold
   - optionally filter by name search (`q`) and gender
@@ -33,14 +33,14 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
   @doc """
   Returns an `Ecto.Query` for shortlist rows.
 
-  `family_id` and `viewer_user_id` are required because we:
+  `family_id` and `viewer_membership_id` are required because we:
 
-  - aggregate across users in groups (or parents)
+  - aggregate across memberships in groups (or parents)
   - left-join the viewer's rating so we can show "your score" and sort by it
   """
   @spec build(String.t(), String.t(), shortlist_opts()) :: Ecto.Query.t()
-  def build(family_id, viewer_user_id, opts \\ [])
-      when is_binary(family_id) and is_binary(viewer_user_id) do
+  def build(family_id, viewer_membership_id, opts \\ [])
+      when is_binary(family_id) and is_binary(viewer_membership_id) do
     %{
       threshold_pct: threshold_pct,
       parent_threshold_pct: parent_threshold_pct,
@@ -52,12 +52,12 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     } = normalize_opts(opts)
 
     min_score = threshold_pct_to_min_score(threshold_pct)
-    selected_user_ids = selected_user_ids_subquery(family_id, group_ids)
-    rating_stats = rating_stats_subquery(family_id, selected_user_ids, min_score)
+    selected_membership_ids = selected_membership_ids_subquery(family_id, group_ids)
+    rating_stats = rating_stats_subquery(selected_membership_ids, min_score)
     parent_rating_counts = parent_rating_counts_subquery(family_id)
 
     Name
-    |> base_query(rating_stats, parent_rating_counts, family_id, viewer_user_id)
+    |> base_query(rating_stats, parent_rating_counts, viewer_membership_id)
     |> maybe_filter_by_parent_threshold(family_id, parent_threshold_pct)
     |> maybe_filter_by_query(q)
     |> maybe_filter_by_gender(gender)
@@ -119,27 +119,18 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     threshold_pct / FamilyNameRating.max_score()
   end
 
-  # --- User selection ---------------------------------------------------------
+  # --- Membership selection ---------------------------------------------------------
 
-  defp selected_user_ids_subquery(family_id, group_ids)
+  defp selected_membership_ids_subquery(family_id, group_ids)
        when is_binary(family_id) and is_list(group_ids) do
-    group_user_ids_subquery(family_id, group_ids)
+    group_membership_ids_subquery(family_id, group_ids)
   end
 
-  defp selected_user_ids_subquery(family_id, _group_ids) when is_binary(family_id) do
-    parent_user_ids_subquery(family_id)
+  defp selected_membership_ids_subquery(family_id, _group_ids) when is_binary(family_id) do
+    FamilyMembership.parent_ids_query(family_id)
   end
 
-  defp parent_user_ids_subquery(family_id) when is_binary(family_id) do
-    FamilyGroup
-    |> where([group], group.family_id == ^family_id and group.is_parent_group == true)
-    |> join(:inner, [group], membership in FamilyMembership,
-      on: membership.family_group_id == group.id
-    )
-    |> select([_group, membership], membership.user_id)
-  end
-
-  defp group_user_ids_subquery(family_id, group_ids)
+  defp group_membership_ids_subquery(family_id, group_ids)
        when is_binary(family_id) and is_list(group_ids) do
     group_ids = Enum.filter(group_ids, &is_binary/1)
 
@@ -147,36 +138,34 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     |> join(:inner, [membership], group in FamilyGroup,
       on: membership.family_group_id == group.id
     )
-    |> where([_membership, group], group.family_id == ^family_id and group.id in ^group_ids)
-    |> select([membership, _group], membership.user_id)
+    |> where([membership, group], membership.family_id == ^family_id and group.id in ^group_ids)
+    |> select([membership, _group], membership.id)
   end
 
   # --- Subqueries --------------------------------------------------------------
 
   # Counts how many parents have rated each name (for completeness filter)
   defp parent_rating_counts_subquery(family_id) when is_binary(family_id) do
-    parent_ids = parent_user_ids_subquery(family_id)
+    parent_membership_ids = FamilyMembership.parent_ids_query(family_id)
 
     FamilyNameRating
-    |> where([rating], rating.family_id == ^family_id)
-    |> where([rating], rating.user_id in subquery(parent_ids))
+    |> where([rating], rating.family_membership_id in subquery(parent_membership_ids))
     |> group_by([rating], rating.name_id)
     |> select([rating], %{name_id: rating.name_id, count: count(rating.id)})
   end
 
   # Total number of parents in the family (for completeness comparison)
   defp total_parent_count_subquery(family_id) when is_binary(family_id) do
-    parent_ids = parent_user_ids_subquery(family_id)
+    parent_membership_ids = FamilyMembership.parent_ids_query(family_id)
 
     FamilyMembership
-    |> where([membership], membership.user_id in subquery(parent_ids))
+    |> where([membership], membership.id in subquery(parent_membership_ids))
     |> select([membership], count(membership.id))
   end
 
-  defp rating_stats_subquery(family_id, selected_user_ids, min_score) when is_binary(family_id) do
+  defp rating_stats_subquery(selected_membership_ids, min_score) do
     FamilyNameRating
-    |> where([rating], rating.family_id == ^family_id)
-    |> where([rating], rating.user_id in subquery(selected_user_ids))
+    |> where([rating], rating.family_membership_id in subquery(selected_membership_ids))
     |> group_by([rating], rating.name_id)
     |> having([rating], avg(rating.score) >= ^min_score)
     |> select([rating], %{
@@ -188,8 +177,8 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
   # --- Base query -------------------------------------------------------------
 
-  defp base_query(names, rating_stats, parent_rating_counts, family_id, viewer_user_id)
-       when is_binary(family_id) and is_binary(viewer_user_id) do
+  defp base_query(names, rating_stats, parent_rating_counts, viewer_membership_id)
+       when is_binary(viewer_membership_id) do
     from name in names,
       join: stats in subquery(rating_stats),
       on: stats.name_id == name.id,
@@ -197,7 +186,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
       on: parent_counts.name_id == name.id,
       left_join: viewer_rating in FamilyNameRating,
       on:
-        viewer_rating.family_id == ^family_id and viewer_rating.user_id == ^viewer_user_id and
+        viewer_rating.family_membership_id == ^viewer_membership_id and
           viewer_rating.name_id == name.id,
       select: %{
         id: name.id,
@@ -224,18 +213,21 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
   defp maybe_filter_by_parent_threshold(query, family_id, parent_threshold_pct)
        when is_integer(parent_threshold_pct) and parent_threshold_pct > 0 do
     min_score = threshold_pct_to_min_score(parent_threshold_pct)
-    parent_ids = parent_user_ids_subquery(family_id)
+    parent_membership_ids = FamilyMembership.parent_ids_query(family_id)
 
     # Subquery: name_ids where avg parent rating >= threshold
     name_ids_above_threshold =
       FamilyNameRating
-      |> where([rating], rating.family_id == ^family_id)
-      |> where([rating], rating.user_id in subquery(parent_ids))
+      |> where([rating], rating.family_membership_id in subquery(parent_membership_ids))
       |> group_by([rating], rating.name_id)
       |> having([rating], avg(rating.score) >= ^min_score)
       |> select([rating], rating.name_id)
 
-    where(query, [name, _stats, _parent_counts, _viewer_rating], name.id in subquery(name_ids_above_threshold))
+    where(
+      query,
+      [name, _stats, _parent_counts, _viewer_rating],
+      name.id in subquery(name_ids_above_threshold)
+    )
   end
 
   defp maybe_filter_by_query(query, nil), do: query
