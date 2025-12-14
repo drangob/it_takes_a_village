@@ -39,8 +39,8 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   defp setup_rating(socket, membership) do
     family = membership.family_group.family
 
-    # Subscribe to family updates for non-parent groups
-    if connected?(socket) and not membership.family_group.is_parent_group do
+    # Subscribe to family updates for all members
+    if connected?(socket) do
       Families.subscribe_to_family(family)
     end
 
@@ -407,9 +407,9 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
      )}
   end
 
-  # Handle PubSub broadcast when a parent rates a name
+  # Handle PubSub broadcast when any member rates a name
   @impl true
-  def handle_info({:parent_rated, _name_id}, socket) do
+  def handle_info({:rating_updated, _name_id}, socket) do
     %{
       family: family,
       membership: membership,

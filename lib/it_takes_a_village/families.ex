@@ -297,28 +297,25 @@ defmodule ItTakesAVillage.Families do
 
   @doc """
   Creates or updates a rating for a name by a user within a family.
-  Broadcasts to family subscribers when a parent rates a name.
+  Broadcasts to all family subscribers when any member rates a name.
 
   Accepts either a user struct (queries membership) or a pre-loaded membership (preferred).
   """
   def rate_name(%FamilyMembership{} = membership, family, name_id, score) do
     result = do_rate_name(membership.user_id, family.id, name_id, score)
 
-    # Broadcast only for parent group members (non-parents don't trigger threshold updates)
-    if match?({:ok, _}, result) and membership.family_group.is_parent_group do
-      broadcast_parent_rating(family, name_id)
+    if match?({:ok, _}, result) do
+      broadcast_rating(family, name_id)
     end
 
     result
   end
 
-  def rate_name(%{id: user_id} = user, family, name_id, score) do
+  def rate_name(%{id: user_id}, family, name_id, score) do
     result = do_rate_name(user_id, family.id, name_id, score)
 
-    # Broadcast only for parent group members (non-parents don't trigger threshold updates)
-    with {:ok, _rating} <- result,
-         %{family_group: %{is_parent_group: true}} <- get_user_membership(user, family) do
-      broadcast_parent_rating(family, name_id)
+    if match?({:ok, _}, result) do
+      broadcast_rating(family, name_id)
     end
 
     result
@@ -345,11 +342,15 @@ defmodule ItTakesAVillage.Families do
     Phoenix.PubSub.subscribe(ItTakesAVillage.PubSub, "family:#{family.id}")
   end
 
-  defp broadcast_parent_rating(family, name_id) do
+  defp broadcast_rating(family, name_id) do
+    broadcast_rating_by_family_id(family.id, name_id)
+  end
+
+  defp broadcast_rating_by_family_id(family_id, name_id) do
     Phoenix.PubSub.broadcast(
       ItTakesAVillage.PubSub,
-      "family:#{family.id}",
-      {:parent_rated, name_id}
+      "family:#{family_id}",
+      {:rating_updated, name_id}
     )
   end
 
@@ -376,12 +377,22 @@ defmodule ItTakesAVillage.Families do
 
   @doc """
   Deletes a rating if (and only if) it belongs to the given user in the given family.
+  Broadcasts to family subscribers on successful deletion.
   """
   def delete_user_rating_in_family(user_id, family_id, rating_id)
       when is_binary(user_id) and is_binary(family_id) and is_binary(rating_id) do
     case Repo.get_by(FamilyNameRating, id: rating_id, user_id: user_id, family_id: family_id) do
-      nil -> {:error, :not_found}
-      rating -> Repo.delete(rating)
+      nil ->
+        {:error, :not_found}
+
+      rating ->
+        result = Repo.delete(rating)
+
+        if match?({:ok, _}, result) do
+          broadcast_rating_by_family_id(family_id, rating.name_id)
+        end
+
+        result
     end
   end
 

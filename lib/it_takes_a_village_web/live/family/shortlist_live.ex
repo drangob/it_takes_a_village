@@ -30,6 +30,11 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
       membership.family_group.family
       |> then(&Families.get_family_with_groups!(&1.id))
 
+    # Subscribe to family updates for real-time shortlist updates
+    if connected?(socket) do
+      Families.subscribe_to_family(family)
+    end
+
     {min_threshold_pct, threshold_pct} = default_thresholds(membership)
     selected_group_ids = MapSet.new(Enum.map(family.groups, & &1.id))
 
@@ -103,6 +108,19 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
   def handle_event("toggle_filters", _params, socket) do
     {:noreply, assign(socket, :filters_open?, not socket.assigns.filters_open?)}
+  end
+
+  # Handle PubSub broadcast when any member rates a name
+  @impl true
+  def handle_info({:rating_updated, _name_id}, socket) do
+    {:noreply, load_shortlist(socket)}
+  end
+
+  @impl true
+  def terminate(_reason, socket) do
+    if socket.assigns[:family] do
+      Phoenix.PubSub.unsubscribe(ItTakesAVillage.PubSub, "family:#{socket.assigns.family.id}")
+    end
   end
 
   defp apply_filters(socket, params) do
