@@ -22,6 +22,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
   @type shortlist_opts :: [
           threshold_pct: integer(),
+          parent_threshold_pct: integer() | nil,
           q: String.t() | nil,
           gender: atom() | [atom()] | nil,
           sort: atom(),
@@ -42,6 +43,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
       when is_binary(family_id) and is_binary(viewer_user_id) do
     %{
       threshold_pct: threshold_pct,
+      parent_threshold_pct: parent_threshold_pct,
       q: q,
       gender: gender,
       sort: sort,
@@ -56,6 +58,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
     Name
     |> base_query(rating_stats, parent_rating_counts, family_id, viewer_user_id)
+    |> maybe_filter_by_parent_threshold(family_id, parent_threshold_pct)
     |> maybe_filter_by_query(q)
     |> maybe_filter_by_gender(gender)
     |> filter_by_rating_completeness(include_incomplete_parent_ratings?, family_id)
@@ -71,6 +74,12 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
       |> to_int(0)
       |> max(0)
       |> min(100)
+
+    parent_threshold_pct =
+      case Keyword.get(opts, :parent_threshold_pct) do
+        nil -> nil
+        val -> val |> to_int(0) |> max(0) |> min(100)
+      end
 
     q =
       opts
@@ -96,6 +105,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
 
     %{
       threshold_pct: threshold_pct,
+      parent_threshold_pct: parent_threshold_pct,
       q: q,
       gender: gender,
       sort: sort,
@@ -206,6 +216,27 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
   end
 
   # --- Optional filters ------------------------------------------------------
+
+  # Filter to only names where parent ratings avg >= threshold (for subgroup members)
+  defp maybe_filter_by_parent_threshold(query, _family_id, nil), do: query
+  defp maybe_filter_by_parent_threshold(query, _family_id, 0), do: query
+
+  defp maybe_filter_by_parent_threshold(query, family_id, parent_threshold_pct)
+       when is_integer(parent_threshold_pct) and parent_threshold_pct > 0 do
+    min_score = threshold_pct_to_min_score(parent_threshold_pct)
+    parent_ids = parent_user_ids_subquery(family_id)
+
+    # Subquery: name_ids where avg parent rating >= threshold
+    name_ids_above_threshold =
+      FamilyNameRating
+      |> where([rating], rating.family_id == ^family_id)
+      |> where([rating], rating.user_id in subquery(parent_ids))
+      |> group_by([rating], rating.name_id)
+      |> having([rating], avg(rating.score) >= ^min_score)
+      |> select([rating], rating.name_id)
+
+    where(query, [name, _stats, _parent_counts, _viewer_rating], name.id in subquery(name_ids_above_threshold))
+  end
 
   defp maybe_filter_by_query(query, nil), do: query
 

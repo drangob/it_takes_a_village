@@ -35,15 +35,13 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
       Families.subscribe_to_family(family)
     end
 
-    {min_threshold_pct, threshold_pct} = default_thresholds(membership)
     selected_group_ids = MapSet.new(Enum.map(family.groups, & &1.id))
 
     socket
     |> assign(:family, family)
     |> assign(:membership, membership)
     |> assign(:page_title, "Shortlist")
-    |> assign(:min_threshold_pct, min_threshold_pct)
-    |> assign(:threshold_pct, threshold_pct)
+    |> assign(:threshold_pct, @default_threshold_pct)
     |> assign(:gender_param, "")
     |> assign(:gender, nil)
     |> assign(:q, "")
@@ -55,20 +53,6 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> maybe_assign_back_button()
     |> assign_filters_form()
     |> load_shortlist()
-  end
-
-  defp default_thresholds(membership) do
-    if membership.family_group.is_parent_group do
-      {0, @default_threshold_pct}
-    else
-      min_threshold_pct =
-        membership.family_group.score_threshold
-        |> to_int(0)
-        |> max(0)
-        |> min(100)
-
-      {min_threshold_pct, min_threshold_pct}
-    end
   end
 
   defp maybe_assign_back_button(%{assigns: %{has_multiple_families?: true}} = socket) do
@@ -124,14 +108,10 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   end
 
   defp apply_filters(socket, params) do
-    min_threshold_pct = socket.assigns.min_threshold_pct
-
     threshold_pct =
       params
       |> Map.get("threshold_pct", socket.assigns.threshold_pct)
       |> to_int(socket.assigns.threshold_pct)
-      |> max(min_threshold_pct)
-      |> min(100)
 
     q = params |> Map.get("q", "") |> to_string()
 
@@ -192,7 +172,6 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           family={@family}
           selected_group_ids={@selected_group_ids}
           threshold_pct={@threshold_pct}
-          min_threshold_pct={@min_threshold_pct}
           include_incomplete_parent_ratings?={@include_incomplete_parent_ratings?}
           filters_open?={@filters_open?}
         />
@@ -211,7 +190,6 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   attr :family, :any, required: true
   attr :selected_group_ids, :any, required: true
   attr :threshold_pct, :integer, required: true
-  attr :min_threshold_pct, :integer, required: true
   attr :include_incomplete_parent_ratings?, :boolean, required: true
   attr :filters_open?, :boolean, required: true
 
@@ -268,7 +246,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
             <input
               id="shortlist-threshold"
               type="range"
-              min={@min_threshold_pct}
+              min="0"
               max="100"
               value={@threshold_pct}
               name={@form[:threshold_pct].name}
@@ -276,7 +254,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
               class="range range-secondary mt-2 w-full"
             />
             <div class="flex justify-between text-[11px] opacity-60 mt-1">
-              <span>{@min_threshold_pct}%</span>
+              <span>0%</span>
               <span>100%</span>
             </div>
           </div>
@@ -464,13 +442,23 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
   defp load_shortlist(socket) do
     selected_group_ids = socket.assigns.selected_group_ids
+    membership = socket.assigns.membership
+
+    # For subgroups with a threshold, filter to names visible in the rating screen
+    parent_threshold_pct =
+      if membership.family_group.is_parent_group do
+        nil
+      else
+        membership.family_group.score_threshold
+      end
 
     rows =
       if MapSet.size(selected_group_ids) == 0 do
         []
       else
-        Families.list_shortlist_names(socket.assigns.membership, socket.assigns.family,
+        Families.list_shortlist_names(membership, socket.assigns.family,
           threshold_pct: socket.assigns.threshold_pct,
+          parent_threshold_pct: parent_threshold_pct,
           group_ids: MapSet.to_list(selected_group_ids),
           gender: socket.assigns.gender,
           q: socket.assigns.q,
