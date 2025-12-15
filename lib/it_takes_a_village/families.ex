@@ -126,11 +126,67 @@ defmodule ItTakesAVillage.Families do
 
   @doc """
   Updates a group's settings.
+
+  Options:
+  - `:purge_below_threshold` - if true, deletes ratings from this group's members
+    for names where the parents' average score is below the new threshold.
+    Only applies to non-parent groups.
+
+  Returns `{:ok, group, purged_count}` on success, where `purged_count` is nil
+  if purge wasn't requested, or the number of deleted ratings if it was.
   """
-  def update_group(group, attrs) do
-    group
-    |> FamilyGroup.changeset(attrs)
-    |> Repo.update()
+  def update_group(group, attrs, opts \\ []) do
+    with {:ok, updated_group} <-
+           group
+           |> FamilyGroup.changeset(attrs)
+           |> Repo.update() do
+      purged_count =
+        if Keyword.get(opts, :purge_below_threshold, false) and
+             not updated_group.is_parent_group do
+          purge_group_ratings_below_threshold(updated_group)
+        else
+          nil
+        end
+
+      {:ok, updated_group, purged_count}
+    end
+  end
+
+  @doc """
+  Deletes all ratings from a group's members for names where
+  the parents' average rating is below the group's threshold.
+
+  Returns the number of deleted ratings.
+  """
+  def purge_group_ratings_below_threshold(%FamilyGroup{} = group) do
+    # Convert threshold percentage (0-100) to score (0-10)
+    min_score = group.score_threshold / FamilyNameRating.max_score()
+
+    # Get membership IDs for this group
+    group_membership_ids =
+      FamilyMembership
+      |> where([m], m.family_group_id == ^group.id)
+      |> select([m], m.id)
+
+    # Get parent membership IDs for the family
+    parent_membership_ids = FamilyMembership.parent_ids_query(group.family_id)
+
+    # Find name_ids where parents' average is below threshold
+    names_below_threshold =
+      FamilyNameRating
+      |> where([r], r.family_membership_id in subquery(parent_membership_ids))
+      |> group_by([r], r.name_id)
+      |> having([r], avg(r.score) < ^min_score)
+      |> select([r], r.name_id)
+
+    # Delete ratings from this group's members for those names
+    {count, _} =
+      FamilyNameRating
+      |> where([r], r.family_membership_id in subquery(group_membership_ids))
+      |> where([r], r.name_id in subquery(names_below_threshold))
+      |> Repo.delete_all()
+
+    count
   end
 
   @doc """

@@ -43,10 +43,114 @@ defmodule ItTakesAVillage.Families.GroupTest do
       family = family_fixture(user)
       group = group_fixture(family, %{name: "Original", score_threshold: 50})
 
-      {:ok, updated} = Families.update_group(group, %{name: "Updated", score_threshold: 75})
+      {:ok, updated, _purged} =
+        Families.update_group(group, %{name: "Updated", score_threshold: 75})
 
       assert updated.name == "Updated"
       assert updated.score_threshold == 75
+    end
+
+    test "purges ratings below threshold when option is set" do
+      # Setup: parent rates two names, one high (8) one low (3)
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family, %{score_threshold: 50})
+
+      owner_membership = Families.get_user_membership(owner, family)
+      name_high = name_fixture()
+      name_low = name_fixture()
+
+      {:ok, _} = Families.rate_name(owner_membership, family, name_high.id, 8)
+      {:ok, _} = Families.rate_name(owner_membership, family, name_low.id, 3)
+
+      # Non-parent joins and rates both names
+      non_parent = user_fixture()
+      {:ok, _} = Families.join_by_invite_token(non_parent, group.invite_token)
+      np_membership = Families.get_user_membership(non_parent, family)
+
+      {:ok, _} = Families.rate_name(np_membership, family, name_high.id, 7)
+      {:ok, _} = Families.rate_name(np_membership, family, name_low.id, 6)
+
+      assert Families.count_rated_names(np_membership) == 2
+
+      # Update threshold to 50% and purge - name_low (score 3 = 30%) should be purged
+      {:ok, _, purged_count} =
+        Families.update_group(group, %{score_threshold: 50}, purge_below_threshold: true)
+
+      assert purged_count == 1
+
+      # Non-parent's rating for the low-scored name should be deleted
+      assert Families.get_rating_by_membership(np_membership.id, name_low.id) == nil
+      # But rating for high-scored name should remain
+      assert Families.get_rating_by_membership(np_membership.id, name_high.id) != nil
+    end
+
+    test "does not purge ratings when option is false" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family, %{score_threshold: 30})
+
+      owner_membership = Families.get_user_membership(owner, family)
+      name = name_fixture()
+      {:ok, _} = Families.rate_name(owner_membership, family, name.id, 2)
+
+      non_parent = user_fixture()
+      {:ok, _} = Families.join_by_invite_token(non_parent, group.invite_token)
+      np_membership = Families.get_user_membership(non_parent, family)
+      {:ok, _} = Families.rate_name(np_membership, family, name.id, 5)
+
+      # Update threshold to 50% but don't purge
+      {:ok, _, purged_count} =
+        Families.update_group(group, %{score_threshold: 50}, purge_below_threshold: false)
+
+      assert purged_count == nil
+
+      # Rating should still exist
+      assert Families.get_rating_by_membership(np_membership.id, name.id) != nil
+    end
+  end
+
+  describe "purge_group_ratings_below_threshold/1" do
+    test "deletes ratings for names below parent threshold" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family, %{score_threshold: 60})
+
+      owner_membership = Families.get_user_membership(owner, family)
+      name_above = name_fixture()
+      name_below = name_fixture()
+
+      # Parent rates: above threshold (7/10 = 70%) and below (4/10 = 40%)
+      {:ok, _} = Families.rate_name(owner_membership, family, name_above.id, 7)
+      {:ok, _} = Families.rate_name(owner_membership, family, name_below.id, 4)
+
+      non_parent = user_fixture()
+      {:ok, _} = Families.join_by_invite_token(non_parent, group.invite_token)
+      np_membership = Families.get_user_membership(non_parent, family)
+
+      {:ok, _} = Families.rate_name(np_membership, family, name_above.id, 8)
+      {:ok, _} = Families.rate_name(np_membership, family, name_below.id, 9)
+
+      count = Families.purge_group_ratings_below_threshold(group)
+
+      assert count == 1
+      assert Families.get_rating_by_membership(np_membership.id, name_below.id) == nil
+      assert Families.get_rating_by_membership(np_membership.id, name_above.id) != nil
+    end
+
+    test "does not affect parent ratings" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family, %{score_threshold: 80})
+
+      owner_membership = Families.get_user_membership(owner, family)
+      name = name_fixture()
+      {:ok, _} = Families.rate_name(owner_membership, family, name.id, 5)
+
+      count = Families.purge_group_ratings_below_threshold(group)
+
+      assert count == 0
+      assert Families.get_rating_by_membership(owner_membership.id, name.id) != nil
     end
   end
 

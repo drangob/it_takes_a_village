@@ -38,6 +38,18 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
             Members will only see names with parent ratings above this percentage.
           </p>
         </div>
+        <%= if @show_delete do %>
+          <div class="pt-2">
+            <.input
+              field={@form[:purge_below_threshold]}
+              type="checkbox"
+              label="Remove existing ratings below threshold"
+            />
+            <p class="text-base-content/60 text-sm mt-1 ml-6">
+              If checked, any ratings from this group's members for names that don't meet the new threshold will be deleted.
+            </p>
+          </div>
+        <% end %>
       </.form>
 
       <:actions>
@@ -342,13 +354,27 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
 
   def handle_event("update_group", %{"group" => group_params}, socket) do
     if socket.assigns.is_parent and socket.assigns.editing_group do
-      case Families.update_group(socket.assigns.editing_group, group_params) do
-        {:ok, _group} ->
-          {:noreply,
-           socket
-           |> refetch_family()
-           |> assign(show_edit_group_modal: false, editing_group: nil)
-           |> put_flash(:info, "Group updated successfully!")}
+      purge? = group_params["purge_below_threshold"] == "true"
+      attrs = Map.delete(group_params, "purge_below_threshold")
+
+      case Families.update_group(socket.assigns.editing_group, attrs,
+             purge_below_threshold: purge?
+           ) do
+        {:ok, _group, purged_count} ->
+          socket =
+            socket
+            |> refetch_family()
+            |> assign(show_edit_group_modal: false, editing_group: nil)
+            |> put_flash(:info, "Group updated successfully!")
+
+          socket =
+            if purged_count && purged_count > 0 do
+              put_flash(socket, :info, "Removed #{purged_count} rating(s) below threshold.")
+            else
+              socket
+            end
+
+          {:noreply, socket}
 
         {:error, %Ecto.Changeset{} = changeset} ->
           {:noreply, assign(socket, edit_group_form: to_form(changeset, as: :group))}
