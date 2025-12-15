@@ -192,6 +192,54 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert has_element?(view, "h2", "All done!")
       assert has_element?(view, "a", "Your ratings")
     end
+
+    test "thumb rating buttons submit correct scores", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
+
+      # Create a name to rate
+      _name = name_fixture(%{name: "TestName"})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      # Click the love button (should give 10.0)
+      view
+      |> element("button[phx-value-rating='love']")
+      |> render_click()
+
+      # Verify the score was saved correctly
+      ratings = ItTakesAVillage.Families.list_membership_ratings(membership)
+      assert length(ratings) == 1
+      [rating] = ratings
+      assert rating.score == 10.0
+    end
+
+    test "skip button advances to next name without rating", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
+
+      _name1 = name_fixture(%{name: "FirstName"})
+      _name2 = name_fixture(%{name: "SecondName"})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      # Click skip
+      view
+      |> element("button", "Skip for now")
+      |> render_click()
+
+      # Verify no ratings were created
+      ratings = ItTakesAVillage.Families.list_membership_ratings(membership)
+      assert ratings == []
+    end
   end
 
   describe "RatingHistoryLive" do
@@ -218,6 +266,27 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> render_click()
 
       refute has_element?(view, "#delete-rating-#{rating.id}")
+    end
+
+    test "displays float scores correctly formatted", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      name1 = name_fixture(%{name: "FloatName"})
+      name2 = name_fixture(%{name: "WholeName"})
+
+      membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, name1.id, 7.5)
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, name2.id, 8.0)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate/history")
+
+      # Float score should show decimal
+      assert has_element?(view, ".badge", "7.5/10")
+      # Whole number float should show without decimal
+      assert has_element?(view, ".badge", "8/10")
     end
   end
 

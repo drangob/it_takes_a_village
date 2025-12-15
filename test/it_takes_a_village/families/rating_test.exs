@@ -19,6 +19,17 @@ defmodule ItTakesAVillage.Families.RatingTest do
       assert rating.name_id == name.id
     end
 
+    test "creates a rating with float scores" do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
+      name = name_fixture()
+
+      {:ok, rating} = Families.rate_name(membership, family, name.id, 7.5)
+
+      assert rating.score == 7.5
+    end
+
     test "updates an existing rating" do
       user = user_fixture()
       family = family_fixture(user)
@@ -30,6 +41,35 @@ defmodule ItTakesAVillage.Families.RatingTest do
 
       assert rating.score == 9
       assert Families.count_rated_names(membership) == 1
+    end
+
+    test "accepts boundary scores 0 and 10" do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
+      name1 = name_fixture()
+      name2 = name_fixture()
+
+      {:ok, rating1} = Families.rate_name(membership, family, name1.id, 0)
+      {:ok, rating2} = Families.rate_name(membership, family, name2.id, 10)
+
+      assert rating1.score == 0
+      assert rating2.score == 10
+    end
+
+    test "accepts all thumb rating values" do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
+
+      # These are the thumb rating values: hate=0, dislike=2.5, neutral=5, like=7.5, love=10
+      thumb_scores = [0, 2.5, 5, 7.5, 10]
+
+      for score <- thumb_scores do
+        name = name_fixture()
+        {:ok, rating} = Families.rate_name(membership, family, name.id, score)
+        assert rating.score == score
+      end
     end
   end
 
