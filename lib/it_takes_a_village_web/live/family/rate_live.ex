@@ -5,15 +5,15 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   alias ItTakesAVillage.Families.FamilyNameRating
   alias ItTakesAVillage.Names
 
-  @default_score 5
+  @default_score 5.0
 
-  # Thumb rating score mappings (integers as per schema)
+  # Thumb rating score mappings (evenly distributed 0-10 scale)
   @thumb_scores %{
-    "hate" => 0,
-    "dislike" => 3,
-    "neutral" => 5,
-    "like" => 8,
-    "love" => 10
+    "hate" => 0.0,
+    "dislike" => 2.5,
+    "neutral" => 5.0,
+    "like" => 7.5,
+    "love" => 10.0
   }
 
   @impl true
@@ -167,7 +167,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
           phx-click="thumb_rate"
           phx-value-rating="dislike"
           class="btn btn-circle btn-lg btn-warning btn-outline hover:btn-warning"
-          title="Dislike (3/10)"
+          title="Dislike (2.5/10)"
         >
           <.icon name="hero-hand-thumb-down" class="size-6" />
         </button>
@@ -185,7 +185,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
           phx-click="thumb_rate"
           phx-value-rating="like"
           class="btn btn-circle btn-lg btn-info btn-outline hover:btn-info"
-          title="Like (8/10)"
+          title="Like (7.5/10)"
         >
           <.icon name="hero-hand-thumb-up" class="size-6" />
         </button>
@@ -352,7 +352,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   end
 
   def handle_event("thumb_rate", %{"rating" => rating_key}, socket) do
-    score = Map.get(@thumb_scores, rating_key, 5)
+    score = Map.get(@thumb_scores, rating_key, 5.0)
 
     %{
       family: family,
