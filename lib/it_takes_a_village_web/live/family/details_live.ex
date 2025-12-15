@@ -172,25 +172,56 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
             <%= if @is_parent and length(group.memberships) > 0 do %>
               <div class="mt-3 pt-3 border-t border-base-content/10">
                 <div class="flex flex-wrap gap-2">
-                  <span
+                  <div
                     :for={m <- group.memberships}
-                    class={["badge badge-neutral gap-1", m.user_id != @current_user.id && "pr-1"]}
+                    class="dropdown dropdown-end"
                   >
-                    {m.user.name || m.user.email}
+                    <div
+                      tabindex="0"
+                      role="button"
+                      class={[
+                        "badge badge-neutral gap-1 cursor-pointer hover:bg-neutral-focus",
+                        m.user_id != @current_user.id && "pr-1"
+                      ]}
+                    >
+                      {m.user.name || m.user.email}
+                      <%= if m.user_id != @current_user.id do %>
+                        <.icon name="hero-chevron-down" class="size-3" />
+                      <% end %>
+                    </div>
                     <%= if m.user_id != @current_user.id do %>
-                      <.button
-                        icon_only
-                        phx-click="kick_member"
-                        phx-value-id={m.id}
-                        data-confirm={"Remove #{m.user.name || m.user.email} from #{group.name}?"}
-                        variant="ghost"
-                        class="btn-xs"
-                        title="Remove member"
+                      <ul
+                        tabindex="0"
+                        class="dropdown-content z-[1] menu p-2 shadow-lg bg-base-100 rounded-box w-52"
                       >
-                        <.icon name="hero-x-mark" class="size-3" />
-                      </.button>
+                        <li class="menu-title">Move to group</li>
+                        <%= for g <- @family.groups, g.id != group.id do %>
+                          <li>
+                            <button
+                              phx-click="move_member"
+                              phx-value-membership-id={m.id}
+                              phx-value-group-id={g.id}
+                            >
+                              {g.name}
+                              <%= if g.is_parent_group do %>
+                                <span class="badge badge-primary badge-xs">Primary</span>
+                              <% end %>
+                            </button>
+                          </li>
+                        <% end %>
+                        <li class="border-t border-base-300 mt-2 pt-2">
+                          <button
+                            phx-click="kick_member"
+                            phx-value-id={m.id}
+                            data-confirm={"Remove #{m.user.name || m.user.email} from #{group.name}?"}
+                            class="text-error"
+                          >
+                            <.icon name="hero-x-mark" class="size-4" /> Remove from family
+                          </button>
+                        </li>
+                      </ul>
                     <% end %>
-                  </span>
+                  </div>
                 </div>
               </div>
             <% end %>
@@ -357,6 +388,36 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
 
         {:error, _} ->
           {:noreply, put_flash(socket, :error, "Failed to remove member")}
+      end
+    else
+      _ -> {:noreply, put_flash(socket, :error, "Unauthorized")}
+    end
+  end
+
+  def handle_event(
+        "move_member",
+        %{"membership-id" => membership_id, "group-id" => group_id},
+        socket
+      ) do
+    with target <- Families.get_membership(membership_id),
+         true <- not is_nil(target),
+         true <- target.family_id == socket.assigns.family.id do
+      case Families.move_member(socket.assigns.membership, target, group_id) do
+        {:ok, _} ->
+          {:noreply,
+           socket
+           |> refetch_family()
+           |> put_flash(:info, "Member moved successfully!")}
+
+        {:error, :not_a_parent} ->
+          {:noreply, put_flash(socket, :error, "Only parents can move members")}
+
+        {:error, :last_parent} ->
+          {:noreply,
+           put_flash(socket, :error, "Cannot move the last parent out of the parent group")}
+
+        {:error, _} ->
+          {:noreply, put_flash(socket, :error, "Failed to move member")}
       end
     else
       _ -> {:noreply, put_flash(socket, :error, "Unauthorized")}

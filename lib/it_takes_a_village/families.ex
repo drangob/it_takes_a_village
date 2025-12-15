@@ -228,6 +228,70 @@ defmodule ItTakesAVillage.Families do
   end
 
   @doc """
+  Moves a member from one group to another within the same family.
+  Only parents can perform this action.
+
+  Returns:
+  - {:ok, membership} on success
+  - {:error, :not_a_parent} if the actor is not a parent
+  - {:error, :different_family} if the target group is in a different family
+  - {:error, :last_parent} if moving the last parent out of the parent group
+  """
+  def move_member(actor_membership, target_membership, new_group_id) do
+    with :ok <- verify_actor_is_parent(actor_membership),
+         {:ok, new_group} <- get_group_in_family(new_group_id, target_membership.family_id),
+         :ok <- verify_not_last_parent(target_membership, new_group) do
+      target_membership
+      |> Ecto.Changeset.change(family_group_id: new_group.id)
+      |> Repo.update()
+    end
+  end
+
+  defp verify_actor_is_parent(actor_membership) do
+    if actor_membership.family_group.is_parent_group do
+      :ok
+    else
+      {:error, :not_a_parent}
+    end
+  end
+
+  defp get_group_in_family(group_id, family_id) do
+    case Repo.get(FamilyGroup, group_id) do
+      nil ->
+        {:error, :group_not_found}
+
+      group ->
+        if group.family_id == family_id do
+          {:ok, group}
+        else
+          {:error, :different_family}
+        end
+    end
+  end
+
+  defp verify_not_last_parent(membership, new_group) do
+    # Get current group to check if it's the parent group
+    current_group = Repo.get!(FamilyGroup, membership.family_group_id)
+
+    cond do
+      # Not moving from parent group - always ok
+      not current_group.is_parent_group ->
+        :ok
+
+      # Moving to parent group - always ok (no net change)
+      new_group.is_parent_group ->
+        :ok
+
+      # Moving from parent group to non-parent - check if last parent
+      count_group_members(%{id: current_group.id}) > 1 ->
+        :ok
+
+      true ->
+        {:error, :last_parent}
+    end
+  end
+
+  @doc """
   Gets a membership by ID. Returns nil if not found.
   """
   def get_membership(id) do
