@@ -47,3 +47,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  notify:
+    name: Notify Webhook
+    runs-on: ubuntu-22.04
+    needs: docker
+    env:
+      RELEASE_WEBHOOK_URL: ${{ secrets.RELEASE_WEBHOOK_URL }}
+    steps:
+      - name: Send webhook notification
+        if: ${{ needs.docker.result == 'success' && env.RELEASE_WEBHOOK_URL != '' }}
+        run: curl -fsS -X POST "$RELEASE_WEBHOOK_URL"
