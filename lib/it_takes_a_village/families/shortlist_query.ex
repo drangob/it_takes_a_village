@@ -262,18 +262,23 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
   # --- Sorting ---------------------------------------------------------------
 
   defp sort_clause(:name_asc),
-    do: [asc: dynamic([name, _stats, _parent_counts, _viewer_rating], name.name)]
+    do: [
+      asc: dynamic([name, _stats, _parent_counts, _viewer_rating], name.name),
+      asc: dynamic([name, _stats, _parent_counts, _viewer_rating], name.id)
+    ]
 
   defp sort_clause(:viewer_score_desc),
     do: [
       desc_nulls_last:
-        dynamic([_name, _stats, _parent_counts, viewer_rating], viewer_rating.score)
+        dynamic([_name, _stats, _parent_counts, viewer_rating], viewer_rating.score),
+      asc: dynamic([name, _stats, _parent_counts, _viewer_rating], name.id)
     ]
 
   defp sort_clause(:avg_desc),
     do: [
       desc: dynamic([_name, stats, _parent_counts, _viewer_rating], stats.avg_score),
-      desc: dynamic([_name, stats, _parent_counts, _viewer_rating], stats.ratings_count)
+      desc: dynamic([_name, stats, _parent_counts, _viewer_rating], stats.ratings_count),
+      asc: dynamic([name, _stats, _parent_counts, _viewer_rating], name.id)
     ]
 
   defp sort_clause(_), do: sort_clause(:avg_desc)
