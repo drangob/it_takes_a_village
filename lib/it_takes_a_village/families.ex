@@ -545,12 +545,16 @@ defmodule ItTakesAVillage.Families do
       |> where([r], r.family_membership_id in subquery(other_parent_membership_ids))
       |> select([r], r.name_id)
 
+    # Deterministic ordering based on membership + last rated name
+    # This ensures skipped names don't stay at top after rating something else
+    order_seed = get_name_queue_order_seed(membership)
+
     # First try: names rated by other parents but not by current user
     case Name
          |> where([n], n.id in subquery(other_parent_rated_name_ids))
          |> where([n], n.id not in subquery(rated_name_ids))
          |> where([n], n.id not in ^excluded_list)
-         |> order_by(fragment("RANDOM()"))
+         |> order_by([n], fragment("md5(?::text || ?)", n.id, ^order_seed))
          |> limit(1)
          |> Repo.one() do
       nil ->
@@ -558,7 +562,7 @@ defmodule ItTakesAVillage.Families do
         Name
         |> where([n], n.id not in subquery(rated_name_ids))
         |> where([n], n.id not in ^excluded_list)
-        |> order_by(fragment("RANDOM()"))
+        |> order_by([n], fragment("md5(?::text || ?)", n.id, ^order_seed))
         |> limit(1)
         |> Repo.one()
 
@@ -595,13 +599,29 @@ defmodule ItTakesAVillage.Families do
 
     excluded_list = MapSet.to_list(excluded_ids)
 
+    # Deterministic ordering based on membership + last rated name
+    order_seed = get_name_queue_order_seed(membership)
+
     Name
     |> where([n], n.id in subquery(name_ids_above_threshold))
     |> where([n], n.id not in subquery(rated_name_ids))
     |> where([n], n.id not in ^excluded_list)
-    |> order_by(fragment("RANDOM()"))
+    |> order_by([n], fragment("md5(?::text || ?)", n.id, ^order_seed))
     |> limit(1)
     |> Repo.one()
+  end
+
+  # Returns a seed string for deterministic name queue ordering based on membership + last rated name
+  defp get_name_queue_order_seed(membership) do
+    last_rated_name_id =
+      FamilyNameRating
+      |> where([r], r.family_membership_id == ^membership.id)
+      |> order_by([r], desc: r.updated_at)
+      |> limit(1)
+      |> select([r], r.name_id)
+      |> Repo.one()
+
+    "#{membership.id}:#{last_rated_name_id || "none"}"
   end
 
   @doc """

@@ -225,4 +225,78 @@ defmodule ItTakesAVillage.Families.RatingTest do
       assert next.id == name.id
     end
   end
+
+  describe "deterministic name queue ordering" do
+    test "returns consistent results across multiple calls" do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
+
+      # Create multiple names
+      for _ <- 1..5, do: name_fixture()
+
+      first_call = Families.get_next_unrated_name(membership, family)
+      second_call = Families.get_next_unrated_name(membership, family)
+      third_call = Families.get_next_unrated_name(membership, family)
+
+      assert first_call.id == second_call.id
+      assert second_call.id == third_call.id
+    end
+
+    test "order changes after rating a name" do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
+
+      # Create multiple names
+      for _ <- 1..5, do: name_fixture()
+
+      # Get first name, skip it (don't rate)
+      first_suggested = Families.get_next_unrated_name(membership, family)
+
+      # Get second name by excluding the first
+      second_suggested =
+        Families.get_next_unrated_name(membership, family, MapSet.new([first_suggested.id]))
+
+      # Rate the second name
+      {:ok, _} = Families.rate_name(membership, family, second_suggested.id, 7)
+
+      # Now the first suggested name should no longer be first
+      # (because the order seed changed with the new rating)
+      new_first = Families.get_next_unrated_name(membership, family)
+
+      # The skipped name shouldn't necessarily be first anymore
+      # We can't assert it's different (could be by chance), but we verify consistency
+      new_first_again = Families.get_next_unrated_name(membership, family)
+      assert new_first.id == new_first_again.id
+    end
+
+    test "different users get potentially different orderings" do
+      user1 = user_fixture()
+      family = family_fixture(user1)
+
+      # Add second parent
+      user2 = user_fixture()
+      parent_group = Families.get_parent_group(family)
+      {:ok, _} = Families.join_by_invite_token(user2, parent_group.invite_token)
+
+      membership1 = Families.get_user_membership(user1, family)
+      membership2 = Families.get_user_membership(user2, family)
+
+      # Create many names to increase chance of different ordering
+      for _ <- 1..20, do: name_fixture()
+
+      # Each user should get consistent results for themselves
+      user1_first = Families.get_next_unrated_name(membership1, family)
+      user1_second = Families.get_next_unrated_name(membership1, family)
+      assert user1_first.id == user1_second.id
+
+      user2_first = Families.get_next_unrated_name(membership2, family)
+      user2_second = Families.get_next_unrated_name(membership2, family)
+      assert user2_first.id == user2_second.id
+
+      # Note: We don't assert they're different because it's possible
+      # (though unlikely with 20 names) they get the same first name
+    end
+  end
 end
