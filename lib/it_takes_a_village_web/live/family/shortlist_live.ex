@@ -2,6 +2,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   use ItTakesAVillageWeb, :live_view
 
   alias ItTakesAVillage.Families
+  alias ItTakesAVillageWeb.Utils
 
   @default_threshold_pct 70
 
@@ -414,13 +415,14 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
         <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
           <span class="badge badge-secondary font-mono tabular-nums">
-            {format_score(@row.avg_score)}/10
+            {Utils.format_score(@row.avg_score)}/10
           </span>
           <span class="text-base-content/60">
             {@row.ratings_count} rating(s)
           </span>
           <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
-            · You: <span class="font-mono tabular-nums">{@row.viewer_score}/10</span>
+            · You:
+            <span class="font-mono tabular-nums">{Utils.format_score(@row.viewer_score)}/10</span>
           </span>
         </div>
       </div>
@@ -523,10 +525,6 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   defp gender_label(:female), do: "Girl"
   defp gender_label(:neutral), do: "Neutral"
   defp gender_label(_), do: "Unknown"
-
-  defp format_score(score) when is_float(score), do: :erlang.float_to_binary(score, decimals: 1)
-  defp format_score(score) when is_integer(score), do: score |> to_string()
-  defp format_score(_), do: "—"
 
   defp to_int(nil, default), do: default
 
