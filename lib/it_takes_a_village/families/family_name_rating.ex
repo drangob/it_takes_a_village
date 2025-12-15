@@ -12,7 +12,7 @@ defmodule ItTakesAVillage.Families.FamilyNameRating do
   def max_score, do: @max_score
 
   schema "family_name_ratings" do
-    field :score, :integer
+    field :score, :float
 
     belongs_to :family_membership, ItTakesAVillage.Families.FamilyMembership
     belongs_to :name, ItTakesAVillage.Names.Name
