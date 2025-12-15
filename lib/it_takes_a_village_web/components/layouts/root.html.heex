@@ -8,13 +8,13 @@
       {assigns[:page_title]}
     </.live_title>
     <link rel="icon" type="image/svg+xml" href={~p"/favicon.svg"} />
+    <link rel="icon" type="image/png" sizes="32x32" href={~p"/favicon-32.png"} />
     <%!-- PWA manifest and meta tags --%>
-    <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#4f46e5" />
+    <link rel="manifest" href={~p"/manifest.json"} />
     <%!-- iOS PWA support --%>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <link rel="apple-touch-icon" href={~p"/favicon.svg"} />
+    <link rel="apple-touch-icon" href={~p"/apple-touch-icon.png"} />
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script
       crossorigin="anonymous"
