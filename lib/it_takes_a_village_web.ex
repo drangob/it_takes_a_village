@@ -17,7 +17,11 @@ defmodule ItTakesAVillageWeb do
   those modules here.
   """
 
-  def static_paths, do: ~w(assets fonts images favicon.svg robots.txt)
+  def static_paths do
+    ~w(assets fonts images favicon.svg favicon-16.png favicon-32.png favicon-48.png
+       icon-192.png icon-512.png icon-maskable-192.png icon-maskable-512.png
+       apple-touch-icon.png manifest.json sw.js robots.txt)
+  end
 
   def router do
     quote do

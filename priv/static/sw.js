@@ -1,8 +1,6 @@
 // Minimal service worker for PWA installability
 // Uses network-first strategy - appropriate for LiveView apps
 
-const CACHE_NAME = 'village-v1';
-
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
@@ -12,7 +10,11 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Network-first: try network, don't fall back to cache
-  // LiveView apps need live connections, so caching is minimal
+  // Only handle same-origin GET requests, let everything else pass through
+  if (event.request.method !== 'GET') return;
+  if (!event.request.url.startsWith(self.location.origin)) return;
+
+  // Network-first: just fetch from network
+  // LiveView apps need live connections, caching would break things
   event.respondWith(fetch(event.request));
 });
