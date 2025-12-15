@@ -2,6 +2,7 @@ defmodule ItTakesAVillageWeb.Family.RatingHistoryLive do
   use ItTakesAVillageWeb, :live_view
 
   alias ItTakesAVillage.Families
+  alias ItTakesAVillageWeb.Utils
 
   @impl true
   def mount(%{"id" => family_id}, _session, socket) do
@@ -78,7 +79,9 @@ defmodule ItTakesAVillageWeb.Family.RatingHistoryLive do
               </div>
 
               <div class="flex items-center gap-3">
-                <div class="badge badge-secondary font-mono">{rating.score}</div>
+                <div class="badge badge-secondary font-mono">
+                  {Utils.format_score(rating.score)}/10
+                </div>
                 <.button
                   id={"delete-rating-#{rating.id}"}
                   type="button"
