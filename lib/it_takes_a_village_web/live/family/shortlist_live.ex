@@ -126,15 +126,21 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
       |> Map.get("threshold_pct", socket.assigns.threshold_pct)
       |> to_int(socket.assigns.threshold_pct)
 
-    q = params |> Map.get("q", "") |> to_string()
+    q = params |> Map.get("q", socket.assigns.q) |> to_string()
 
     gender_param =
       params
-      |> Map.get("gender", "")
+      |> Map.get("gender", socket.assigns.gender_param)
       |> to_string()
       |> normalize_gender_param()
 
-    sort_param = params |> Map.get("sort", "avg_desc") |> to_string()
+    sort_param = params |> Map.get("sort", socket.assigns.sort_param) |> to_string()
+
+    include_incomplete? =
+      case Map.fetch(params, "include_incomplete") do
+        {:ok, val} -> val == "true"
+        :error -> socket.assigns.include_incomplete_parent_ratings?
+      end
 
     socket
     |> assign(:threshold_pct, threshold_pct)
@@ -144,10 +150,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> assign(:sort_param, sort_param)
     |> assign(:sort, parse_sort(sort_param))
     |> assign(:selected_group_ids, parse_selected_group_ids(socket, params))
-    |> assign(
-      :include_incomplete_parent_ratings?,
-      Map.get(params, "include_incomplete") == "true"
-    )
+    |> assign(:include_incomplete_parent_ratings?, include_incomplete?)
   end
 
   defp parse_selected_group_ids(socket, params) do
