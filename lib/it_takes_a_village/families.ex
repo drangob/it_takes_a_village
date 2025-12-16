@@ -479,6 +479,29 @@ defmodule ItTakesAVillage.Families do
   end
 
   @doc """
+  Gets all ratings for a name from members in the specified groups.
+
+  Returns a list of maps with user info and their rating score.
+  """
+  def get_name_ratings_by_groups(name_id, group_ids) when is_list(group_ids) do
+    FamilyNameRating
+    |> join(:inner, [r], m in FamilyMembership, on: r.family_membership_id == m.id)
+    |> join(:inner, [r, m], u in assoc(m, :user))
+    |> join(:inner, [r, m, u], g in assoc(m, :family_group))
+    |> where([r], r.name_id == ^name_id)
+    |> where([r, m], m.family_group_id in ^group_ids)
+    |> select([r, m, u, g], %{
+      score: r.score,
+      user_name: u.name,
+      user_email: u.email,
+      avatar_url: u.avatar_url,
+      group_name: g.name
+    })
+    |> order_by([r, m, u, g], desc: g.is_parent_group, asc: u.name, asc: u.email)
+    |> Repo.all()
+  end
+
+  @doc """
   Lists all ratings for the given membership (newest first).
 
   Preloads the associated name for display in templates.

@@ -205,6 +205,85 @@ defmodule ItTakesAVillage.Families.GroupTest do
     end
   end
 
+  describe "get_name_ratings_by_groups/2" do
+    test "returns ratings from members in specified groups" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family, %{score_threshold: 50})
+
+      owner_membership = Families.get_user_membership(owner, family)
+      parent_group = Families.get_parent_group(family)
+      name = name_fixture()
+
+      # Parent rates the name
+      {:ok, _} = Families.rate_name(owner_membership, family, name.id, 8)
+
+      # Non-parent joins and rates
+      non_parent =
+        user_fixture(%{name: "Test User", avatar_url: "https://example.com/avatar.jpg"})
+
+      {:ok, _} = Families.join_by_invite_token(non_parent, group.invite_token)
+      np_membership = Families.get_user_membership(non_parent, family)
+      {:ok, _} = Families.rate_name(np_membership, family, name.id, 7)
+
+      # Get ratings from both groups
+      ratings = Families.get_name_ratings_by_groups(name.id, [parent_group.id, group.id])
+
+      assert length(ratings) == 2
+
+      # Check parent rating (should be first due to ordering)
+      parent_rating = Enum.find(ratings, &(&1.user_email == owner.email))
+      assert parent_rating.score == 8
+      assert parent_rating.group_name == parent_group.name
+
+      # Check non-parent rating
+      np_rating = Enum.find(ratings, &(&1.user_email == non_parent.email))
+      assert np_rating.score == 7
+      assert np_rating.user_name == "Test User"
+      assert np_rating.avatar_url == "https://example.com/avatar.jpg"
+      assert np_rating.group_name == group.name
+    end
+
+    test "filters to only specified groups" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group1 = group_fixture(family, %{name: "Group 1"})
+      group2 = group_fixture(family, %{name: "Group 2"})
+
+      name = name_fixture()
+
+      # User in group1 rates
+      user1 = user_fixture()
+      {:ok, _} = Families.join_by_invite_token(user1, group1.invite_token)
+      m1 = Families.get_user_membership(user1, family)
+      {:ok, _} = Families.rate_name(m1, family, name.id, 6)
+
+      # User in group2 rates
+      user2 = user_fixture()
+      {:ok, _} = Families.join_by_invite_token(user2, group2.invite_token)
+      m2 = Families.get_user_membership(user2, family)
+      {:ok, _} = Families.rate_name(m2, family, name.id, 9)
+
+      # Only get ratings from group1
+      ratings = Families.get_name_ratings_by_groups(name.id, [group1.id])
+
+      assert length(ratings) == 1
+      assert hd(ratings).score == 6
+      assert hd(ratings).group_name == "Group 1"
+    end
+
+    test "returns empty list when no ratings exist" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      parent_group = Families.get_parent_group(family)
+      name = name_fixture()
+
+      ratings = Families.get_name_ratings_by_groups(name.id, [parent_group.id])
+
+      assert ratings == []
+    end
+  end
+
   describe "delete_group/1" do
     test "deletes a non-parent group" do
       user = user_fixture()
