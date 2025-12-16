@@ -252,12 +252,14 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           phx-change="filters"
           class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
         >
-          <div class="md:col-span-5">
+          <div class="md:col-span-5" x-data>
             <div class="flex items-center gap-2">
               <label for="shortlist-threshold" class="text-sm font-medium">
                 Approval threshold:
               </label>
-              <div class="text-sm opacity-60 tabular-nums">{@threshold_pct}%</div>
+              <div class="text-sm opacity-60 tabular-nums">
+                <span x-ref="display">{@threshold_pct}</span>%
+              </div>
             </div>
             <input
               id="shortlist-threshold"
@@ -265,6 +267,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
               min="0"
               max="100"
               value={@threshold_pct}
+              @input="$refs.display.textContent = $event.target.value"
               name={@form[:threshold_pct].name}
               phx-debounce="250"
               class="range range-secondary mt-2 w-full"
