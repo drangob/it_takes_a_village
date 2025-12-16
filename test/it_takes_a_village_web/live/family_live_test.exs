@@ -260,10 +260,14 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert has_element?(view, "div", "TestName")
       assert has_element?(view, "#delete-rating-#{rating.id}")
 
+      # Click delete button - shows confirmation modal
       _html =
         view
         |> element("#delete-rating-#{rating.id}")
         |> render_click()
+
+      # Confirm deletion in modal
+      _html = render_click(view, "confirm_action")
 
       refute has_element?(view, "#delete-rating-#{rating.id}")
     end
