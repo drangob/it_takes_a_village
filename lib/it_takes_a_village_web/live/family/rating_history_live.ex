@@ -32,6 +32,7 @@ defmodule ItTakesAVillageWeb.Family.RatingHistoryLive do
     socket
     |> assign(family: family, membership: membership, ratings_count: length(ratings))
     |> assign(back_button: {"rate names", ~p"/app/families/#{family.id}/rate"})
+    |> assign(confirm_modal: nil, confirm_context: %{})
     |> stream(:ratings, ratings)
   end
 
@@ -87,9 +88,9 @@ defmodule ItTakesAVillageWeb.Family.RatingHistoryLive do
                   type="button"
                   variant="ghost"
                   class="text-error"
-                  phx-click="delete_rating"
+                  phx-click="show_confirm"
+                  phx-value-action="delete_rating"
                   phx-value-id={rating.id}
-                  data-confirm="Delete this rating?"
                 >
                   <.icon name="hero-trash" class="size-4" /> Delete
                 </.button>
@@ -99,26 +100,50 @@ defmodule ItTakesAVillageWeb.Family.RatingHistoryLive do
         </.card>
       </div>
     </.page>
+
+    <.confirm_modal
+      :if={@confirm_modal}
+      title="Delete Rating"
+      message="Delete this rating?"
+      on_confirm="confirm_action"
+      on_cancel="hide_confirm"
+      confirm_variant="error"
+      confirm_text="Delete"
+    />
     """
   end
 
   @impl true
-  def handle_event("delete_rating", %{"id" => rating_id}, socket) do
+  def handle_event("show_confirm", %{"action" => action} = params, socket) do
+    context = Map.delete(params, "action")
+    {:noreply, assign(socket, confirm_modal: action, confirm_context: context)}
+  end
+
+  def handle_event("hide_confirm", _params, socket) do
+    {:noreply, assign(socket, confirm_modal: nil, confirm_context: %{})}
+  end
+
+  def handle_event("confirm_action", _params, socket) do
+    %{confirm_modal: action, confirm_context: ctx} = socket.assigns
+    socket = execute_confirmed_action(socket, action, ctx)
+    {:noreply, assign(socket, confirm_modal: nil, confirm_context: %{})}
+  end
+
+  defp execute_confirmed_action(socket, "delete_rating", %{"id" => rating_id}) do
     %{membership: membership, ratings_count: ratings_count} = socket.assigns
 
     case Families.delete_membership_rating(membership, rating_id) do
       {:ok, rating} ->
-        {:noreply,
-         socket
-         |> assign(:ratings_count, max(ratings_count - 1, 0))
-         |> stream_delete(:ratings, rating)
-         |> put_flash(:info, "Rating deleted")}
+        socket
+        |> assign(:ratings_count, max(ratings_count - 1, 0))
+        |> stream_delete(:ratings, rating)
+        |> put_flash(:info, "Rating deleted")
 
       {:error, :not_found} ->
-        {:noreply, put_flash(socket, :error, "Rating not found")}
+        put_flash(socket, :error, "Rating not found")
 
       {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Could not delete rating")}
+        put_flash(socket, :error, "Could not delete rating")
     end
   end
 end
