@@ -56,8 +56,8 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
         <%= if @show_delete do %>
           <.button
             type="button"
-            phx-click="delete_group"
-            data-confirm="Delete this group? All members will be removed."
+            phx-click="show_confirm"
+            phx-value-action="delete_group"
             variant="error_outline"
           >
             Delete Group
@@ -104,7 +104,9 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
          show_edit_group_modal: false,
          editing_group: nil,
          has_multiple_families: has_multiple_families,
-         back_button: back_button
+         back_button: back_button,
+         confirm_modal: nil,
+         confirm_context: %{}
        )}
     end
   end
@@ -184,56 +186,51 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
             <%= if @is_parent and length(group.memberships) > 0 do %>
               <div class="mt-3 pt-3 border-t border-base-content/10">
                 <div class="flex flex-wrap gap-2">
-                  <div
-                    :for={m <- group.memberships}
-                    class="dropdown dropdown-end"
-                  >
-                    <div
-                      tabindex="0"
-                      role="button"
-                      class={[
-                        "badge badge-neutral gap-1 cursor-pointer hover:bg-neutral-focus",
-                        m.user_id != @current_user.id && "pr-1"
-                      ]}
-                    >
-                      {m.user.name || m.user.email}
-                      <%= if m.user_id != @current_user.id do %>
-                        <.icon name="hero-chevron-down" class="size-3" />
-                      <% end %>
-                    </div>
+                  <%= for m <- group.memberships do %>
                     <%= if m.user_id != @current_user.id do %>
-                      <ul
-                        tabindex="0"
-                        class="dropdown-content z-[1] menu p-2 shadow-lg bg-base-100 rounded-box w-52"
-                      >
-                        <li class="menu-title">Move to group</li>
-                        <%= for g <- @family.groups, g.id != group.id do %>
-                          <li>
+                      <.dropdown id={"member-#{m.id}-menu"} position={:bottom_end}>
+                        <:trigger>
+                          <div class="badge badge-neutral gap-1 cursor-pointer hover:bg-neutral-focus pr-1">
+                            {m.user.name || m.user.email}
+                            <.icon name="hero-chevron-down" class="size-3" />
+                          </div>
+                        </:trigger>
+                        <:menu_content>
+                          <li class="menu-title">Move to group</li>
+                          <%= for g <- @family.groups, g.id != group.id do %>
+                            <li>
+                              <button
+                                phx-click="move_member"
+                                phx-value-membership-id={m.id}
+                                phx-value-group-id={g.id}
+                              >
+                                {g.name}
+                                <%= if g.is_parent_group do %>
+                                  <span class="badge badge-primary badge-xs">Primary</span>
+                                <% end %>
+                              </button>
+                            </li>
+                          <% end %>
+                          <li class="border-t border-base-300 mt-2 pt-2">
                             <button
-                              phx-click="move_member"
-                              phx-value-membership-id={m.id}
-                              phx-value-group-id={g.id}
+                              phx-click="show_confirm"
+                              phx-value-action="kick_member"
+                              phx-value-id={m.id}
+                              phx-value-name={m.user.name || m.user.email}
+                              phx-value-group={group.name}
+                              class="text-error"
                             >
-                              {g.name}
-                              <%= if g.is_parent_group do %>
-                                <span class="badge badge-primary badge-xs">Primary</span>
-                              <% end %>
+                              <.icon name="hero-x-mark" class="size-4" /> Remove from family
                             </button>
                           </li>
-                        <% end %>
-                        <li class="border-t border-base-300 mt-2 pt-2">
-                          <button
-                            phx-click="kick_member"
-                            phx-value-id={m.id}
-                            data-confirm={"Remove #{m.user.name || m.user.email} from #{group.name}?"}
-                            class="text-error"
-                          >
-                            <.icon name="hero-x-mark" class="size-4" /> Remove from family
-                          </button>
-                        </li>
-                      </ul>
+                        </:menu_content>
+                      </.dropdown>
+                    <% else %>
+                      <div class="badge badge-neutral gap-1">
+                        {m.user.name || m.user.email}
+                      </div>
                     <% end %>
-                  </div>
+                  <% end %>
                 </div>
               </div>
             <% end %>
@@ -252,8 +249,8 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
               </p>
             </div>
             <.button
-              phx-click="leave_family"
-              data-confirm="Are you sure you want to leave this family?"
+              phx-click="show_confirm"
+              phx-value-action="leave_family"
               variant="error_outline"
             >
               Leave Family
@@ -270,8 +267,8 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
                   </p>
                 </div>
                 <.button
-                  phx-click="delete_family"
-                  data-confirm="Are you sure you want to delete this family? This cannot be undone."
+                  phx-click="show_confirm"
+                  phx-value-action="delete_family"
                   variant="error"
                 >
                   Delete Family
@@ -301,6 +298,16 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
       on_cancel="hide_edit_group_modal"
       show_delete={true}
     />
+
+    <.confirm_modal
+      :if={@confirm_modal}
+      title={confirm_title(@confirm_modal)}
+      message={confirm_message(@confirm_modal, @confirm_context)}
+      on_confirm="confirm_action"
+      on_cancel="hide_confirm"
+      confirm_variant="error"
+      confirm_text={confirm_button_text(@confirm_modal)}
+    />
     """
   end
 
@@ -311,6 +318,21 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
 
   def handle_event("hide_group_modal", _params, socket) do
     {:noreply, assign(socket, show_group_modal: false)}
+  end
+
+  def handle_event("show_confirm", %{"action" => action} = params, socket) do
+    context = Map.delete(params, "action")
+    {:noreply, assign(socket, confirm_modal: action, confirm_context: context)}
+  end
+
+  def handle_event("hide_confirm", _params, socket) do
+    {:noreply, assign(socket, confirm_modal: nil, confirm_context: %{})}
+  end
+
+  def handle_event("confirm_action", _params, socket) do
+    %{confirm_modal: action, confirm_context: ctx} = socket.assigns
+    socket = execute_confirmed_action(socket, action, ctx)
+    {:noreply, assign(socket, confirm_modal: nil, confirm_context: %{})}
   end
 
   def handle_event("create_group", %{"group" => group_params}, socket) do
@@ -384,42 +406,6 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
     end
   end
 
-  def handle_event("delete_group", _params, socket) do
-    if socket.assigns.is_parent and socket.assigns.editing_group do
-      case Families.delete_group(socket.assigns.editing_group) do
-        {:ok, _} ->
-          {:noreply,
-           socket
-           |> refetch_family()
-           |> assign(show_edit_group_modal: false, editing_group: nil)
-           |> put_flash(:info, "Group deleted successfully!")}
-
-        {:error, :cannot_delete_parent_group} ->
-          {:noreply, put_flash(socket, :error, "Cannot delete the parent group")}
-      end
-    else
-      {:noreply, put_flash(socket, :error, "Unauthorized")}
-    end
-  end
-
-  def handle_event("kick_member", %{"id" => membership_id}, socket) do
-    with membership when not is_nil(membership) <- Families.get_membership(membership_id),
-         true <- can_kick_member?(socket, membership) do
-      case Families.remove_member(membership) do
-        {:ok, _} ->
-          {:noreply,
-           socket
-           |> refetch_family()
-           |> put_flash(:info, "Member removed successfully!")}
-
-        {:error, _} ->
-          {:noreply, put_flash(socket, :error, "Failed to remove member")}
-      end
-    else
-      _ -> {:noreply, put_flash(socket, :error, "Unauthorized")}
-    end
-  end
-
   def handle_event(
         "move_member",
         %{"membership-id" => membership_id, "group-id" => group_id},
@@ -459,54 +445,6 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
      |> put_flash(:info, "Copied to clipboard!")}
   end
 
-  def handle_event("leave_family", _params, socket) do
-    user = socket.assigns.current_user
-    family = socket.assigns.family
-
-    case Families.leave_family(user, family) do
-      :ok ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "You have left the family")
-         |> push_navigate(to: ~p"/app/family")}
-
-      {:error, :last_member} ->
-        {:noreply,
-         put_flash(
-           socket,
-           :error,
-           "You are the only member. Delete the family instead."
-         )}
-
-      {:error, :last_parent} ->
-        {:noreply,
-         put_flash(
-           socket,
-           :error,
-           "You are the last parent. Add another parent or delete the family."
-         )}
-    end
-  end
-
-  def handle_event("delete_family", _params, socket) do
-    user = socket.assigns.current_user
-    family = socket.assigns.family
-
-    case Families.delete_family(user, family) do
-      {:ok, _} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Family deleted successfully")
-         |> push_navigate(to: ~p"/app/family")}
-
-      {:error, :not_a_parent} ->
-        {:noreply, put_flash(socket, :error, "Only parents can delete the family")}
-
-      {:error, :has_other_members} ->
-        {:noreply, put_flash(socket, :error, "Cannot delete family with other members")}
-    end
-  end
-
   defp refetch_family(socket) do
     assign(socket, :family, Families.get_family_with_groups!(socket.assigns.family.id))
   end
@@ -520,4 +458,100 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
       membership.family_group.family.id == socket.assigns.family.id and
       membership.user_id != socket.assigns.current_user.id
   end
+
+  defp execute_confirmed_action(socket, "delete_group", _ctx) do
+    if socket.assigns.is_parent and socket.assigns.editing_group do
+      case Families.delete_group(socket.assigns.editing_group) do
+        {:ok, _} ->
+          socket
+          |> refetch_family()
+          |> assign(show_edit_group_modal: false, editing_group: nil)
+          |> put_flash(:info, "Group deleted successfully!")
+
+        {:error, :cannot_delete_parent_group} ->
+          put_flash(socket, :error, "Cannot delete the parent group")
+      end
+    else
+      put_flash(socket, :error, "Unauthorized")
+    end
+  end
+
+  defp execute_confirmed_action(socket, "kick_member", %{"id" => membership_id}) do
+    with membership when not is_nil(membership) <- Families.get_membership(membership_id),
+         true <- can_kick_member?(socket, membership) do
+      case Families.remove_member(membership) do
+        {:ok, _} ->
+          socket
+          |> refetch_family()
+          |> put_flash(:info, "Member removed successfully!")
+
+        {:error, _} ->
+          put_flash(socket, :error, "Failed to remove member")
+      end
+    else
+      _ -> put_flash(socket, :error, "Unauthorized")
+    end
+  end
+
+  defp execute_confirmed_action(socket, "leave_family", _ctx) do
+    user = socket.assigns.current_user
+    family = socket.assigns.family
+
+    case Families.leave_family(user, family) do
+      :ok ->
+        socket
+        |> put_flash(:info, "You have left the family")
+        |> push_navigate(to: ~p"/app/family")
+
+      {:error, :last_member} ->
+        put_flash(socket, :error, "You are the only member. Delete the family instead.")
+
+      {:error, :last_parent} ->
+        put_flash(
+          socket,
+          :error,
+          "You are the last parent. Add another parent or delete the family."
+        )
+    end
+  end
+
+  defp execute_confirmed_action(socket, "delete_family", _ctx) do
+    user = socket.assigns.current_user
+    family = socket.assigns.family
+
+    case Families.delete_family(user, family) do
+      {:ok, _} ->
+        socket
+        |> put_flash(:info, "Family deleted successfully")
+        |> push_navigate(to: ~p"/app/family")
+
+      {:error, :not_a_parent} ->
+        put_flash(socket, :error, "Only parents can delete the family")
+
+      {:error, :has_other_members} ->
+        put_flash(socket, :error, "Cannot delete family with other members")
+    end
+  end
+
+  defp confirm_title("delete_group"), do: "Delete Group"
+  defp confirm_title("kick_member"), do: "Remove Member"
+  defp confirm_title("leave_family"), do: "Leave Family"
+  defp confirm_title("delete_family"), do: "Delete Family"
+
+  defp confirm_message("delete_group", _ctx),
+    do: "Delete this group? All members will be removed."
+
+  defp confirm_message("kick_member", %{"name" => name, "group" => group}),
+    do: "Remove #{name} from #{group}?"
+
+  defp confirm_message("leave_family", _ctx),
+    do: "Are you sure you want to leave this family?"
+
+  defp confirm_message("delete_family", _ctx),
+    do: "Are you sure you want to delete this family? This cannot be undone."
+
+  defp confirm_button_text("delete_group"), do: "Delete"
+  defp confirm_button_text("kick_member"), do: "Remove"
+  defp confirm_button_text("leave_family"), do: "Leave"
+  defp confirm_button_text("delete_family"), do: "Delete"
 end
