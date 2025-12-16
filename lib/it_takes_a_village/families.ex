@@ -159,19 +159,36 @@ defmodule ItTakesAVillage.Families do
   Returns the number of deleted ratings.
   """
   def purge_group_ratings_below_threshold(%FamilyGroup{} = group) do
-    # Convert threshold percentage (0-100) to score (0-10)
-    min_score = group.score_threshold / FamilyNameRating.max_score()
+    {count, _} =
+      group
+      |> ratings_below_threshold_query(group.score_threshold)
+      |> Repo.delete_all()
 
-    # Get membership IDs for this group
+    count
+  end
+
+  @doc """
+  Counts how many ratings from a group's members would be deleted
+  if the threshold were set to the given value.
+
+  Used to preview the impact of changing a group's threshold.
+  """
+  def count_ratings_below_threshold(%FamilyGroup{} = group, threshold_pct) do
+    group
+    |> ratings_below_threshold_query(threshold_pct)
+    |> Repo.aggregate(:count)
+  end
+
+  defp ratings_below_threshold_query(%FamilyGroup{} = group, threshold_pct) do
+    min_score = threshold_pct / FamilyNameRating.max_score()
+
     group_membership_ids =
       FamilyMembership
       |> where([m], m.family_group_id == ^group.id)
       |> select([m], m.id)
 
-    # Get parent membership IDs for the family
     parent_membership_ids = FamilyMembership.parent_ids_query(group.family_id)
 
-    # Find name_ids where parents' average is below threshold
     names_below_threshold =
       FamilyNameRating
       |> where([r], r.family_membership_id in subquery(parent_membership_ids))
@@ -179,14 +196,9 @@ defmodule ItTakesAVillage.Families do
       |> having([r], avg(r.score) < ^min_score)
       |> select([r], r.name_id)
 
-    # Delete ratings from this group's members for those names
-    {count, _} =
-      FamilyNameRating
-      |> where([r], r.family_membership_id in subquery(group_membership_ids))
-      |> where([r], r.name_id in subquery(names_below_threshold))
-      |> Repo.delete_all()
-
-    count
+    FamilyNameRating
+    |> where([r], r.family_membership_id in subquery(group_membership_ids))
+    |> where([r], r.name_id in subquery(names_below_threshold))
   end
 
   @doc """

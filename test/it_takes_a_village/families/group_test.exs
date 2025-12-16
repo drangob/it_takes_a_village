@@ -154,6 +154,57 @@ defmodule ItTakesAVillage.Families.GroupTest do
     end
   end
 
+  describe "count_ratings_below_threshold/2" do
+    test "returns count of ratings that would be purged" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family, %{score_threshold: 50})
+
+      owner_membership = Families.get_user_membership(owner, family)
+      name_high = name_fixture()
+      name_low = name_fixture()
+
+      # Parent rates: high (8/10 = 80%) and low (3/10 = 30%)
+      {:ok, _} = Families.rate_name(owner_membership, family, name_high.id, 8)
+      {:ok, _} = Families.rate_name(owner_membership, family, name_low.id, 3)
+
+      # Non-parent joins and rates both names
+      non_parent = user_fixture()
+      {:ok, _} = Families.join_by_invite_token(non_parent, group.invite_token)
+      np_membership = Families.get_user_membership(non_parent, family)
+
+      {:ok, _} = Families.rate_name(np_membership, family, name_high.id, 7)
+      {:ok, _} = Families.rate_name(np_membership, family, name_low.id, 6)
+
+      # At 50% threshold, name_low (30%) is below - 1 rating would be purged
+      assert Families.count_ratings_below_threshold(group, 50) == 1
+
+      # At 90% threshold, both names are below - 2 ratings would be purged
+      assert Families.count_ratings_below_threshold(group, 90) == 2
+
+      # At 20% threshold, no names are below - 0 ratings would be purged
+      assert Families.count_ratings_below_threshold(group, 20) == 0
+
+      # Verify no ratings were actually deleted
+      assert Families.count_rated_names(np_membership) == 2
+    end
+
+    test "does not count parent ratings" do
+      owner = user_fixture()
+      family = family_fixture(owner)
+      group = group_fixture(family, %{score_threshold: 50})
+
+      owner_membership = Families.get_user_membership(owner, family)
+      name = name_fixture()
+
+      # Parent rates low (2/10 = 20%)
+      {:ok, _} = Families.rate_name(owner_membership, family, name.id, 2)
+
+      # Count should be 0 - parent ratings are never counted for purge
+      assert Families.count_ratings_below_threshold(group, 50) == 0
+    end
+  end
+
   describe "delete_group/1" do
     test "deletes a non-parent group" do
       user = user_fixture()
