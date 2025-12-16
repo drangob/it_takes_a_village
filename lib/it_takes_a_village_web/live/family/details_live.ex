@@ -9,6 +9,7 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
   attr :on_submit, :string, required: true
   attr :on_cancel, :string, required: true
   attr :show_delete, :boolean, default: false
+  attr :purge_count, :integer, default: nil
 
   defp group_modal(assigns) do
     ~H"""
@@ -18,7 +19,13 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
       on_cancel={@on_cancel}
       actions_class={@show_delete && "justify-between"}
     >
-      <.form for={@form} id={@id} phx-submit={@on_submit} class="space-y-4">
+      <.form
+        for={@form}
+        id={@id}
+        phx-submit={@on_submit}
+        phx-change={@show_delete && "validate_group"}
+        class="space-y-4"
+      >
         <.input
           field={@form[:name]}
           label="Group Name"
@@ -45,8 +52,20 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
               type="checkbox"
               label="Remove existing ratings below threshold"
             />
-            <p class="text-base-content/60 text-sm mt-1 ml-6">
-              If checked, any ratings from this group's members for names that don't meet the new threshold will be deleted.
+            <p
+              :if={
+                @purge_count != nil &&
+                  Phoenix.HTML.Form.input_value(@form, :purge_below_threshold) == "true"
+              }
+              class="text-sm mt-1 ml-6"
+            >
+              <%= if @purge_count > 0 do %>
+                <span class="text-warning font-medium">
+                  {ngettext("1 rating", "%{count} ratings", @purge_count)} will be removed.
+                </span>
+              <% else %>
+                <span class="text-base-content/60">No ratings will be affected.</span>
+              <% end %>
             </p>
           </div>
         <% end %>
@@ -103,6 +122,7 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
          show_group_modal: false,
          show_edit_group_modal: false,
          editing_group: nil,
+         purge_count: nil,
          has_multiple_families: has_multiple_families,
          back_button: back_button,
          confirm_modal: nil,
@@ -297,6 +317,7 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
       on_submit="update_group"
       on_cancel="hide_edit_group_modal"
       show_delete={true}
+      purge_count={@purge_count}
     />
 
     <.confirm_modal
@@ -364,14 +385,26 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
         )
 
       {:noreply,
-       assign(socket, editing_group: group, edit_group_form: form, show_edit_group_modal: true)}
+       socket
+       |> assign(editing_group: group, edit_group_form: form, show_edit_group_modal: true)
+       |> assign_purge_count(group.score_threshold)}
     else
       {:noreply, put_flash(socket, :error, "Unauthorized")}
     end
   end
 
   def handle_event("hide_edit_group_modal", _params, socket) do
-    {:noreply, assign(socket, show_edit_group_modal: false, editing_group: nil)}
+    {:noreply, assign(socket, show_edit_group_modal: false, editing_group: nil, purge_count: nil)}
+  end
+
+  def handle_event("validate_group", %{"group" => group_params}, socket) do
+    threshold = parse_threshold(group_params["score_threshold"])
+    form = to_form(group_params, as: :group)
+
+    {:noreply,
+     socket
+     |> assign(edit_group_form: form)
+     |> assign_purge_count(threshold)}
   end
 
   def handle_event("update_group", %{"group" => group_params}, socket) do
@@ -554,4 +587,25 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
   defp confirm_button_text("kick_member"), do: "Remove"
   defp confirm_button_text("leave_family"), do: "Leave"
   defp confirm_button_text("delete_family"), do: "Delete"
+
+  defp assign_purge_count(socket, threshold) do
+    count =
+      if socket.assigns.editing_group do
+        Families.count_ratings_below_threshold(socket.assigns.editing_group, threshold)
+      else
+        nil
+      end
+
+    assign(socket, :purge_count, count)
+  end
+
+  defp parse_threshold(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {int, _} -> int
+      :error -> 0
+    end
+  end
+
+  defp parse_threshold(value) when is_integer(value), do: value
+  defp parse_threshold(_), do: 0
 end
