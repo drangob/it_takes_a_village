@@ -359,6 +359,154 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       refute has_element?(view, "div", "Noah")
     end
 
+    test "dropdown filters do not interfere with each other", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
+
+      ava = name_fixture(%{name: "Ava", gender: :female})
+      noah = name_fixture(%{name: "Noah", gender: :male})
+
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, ava.id, 9)
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, noah.id, 8)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/shortlist")
+
+      # Lower threshold to show both names
+      _html =
+        view
+        |> form("#shortlist-filters", %{"filters" => %{"threshold_pct" => "0"}})
+        |> render_change()
+
+      assert has_element?(view, "div", "Ava")
+      assert has_element?(view, "div", "Noah")
+
+      # Change sort to "name_asc" - both names should still be visible
+      _html = render_click(view, "select_filter", %{"key" => "sort", "value" => "name_asc"})
+
+      assert has_element?(view, "div", "Ava")
+      assert has_element?(view, "div", "Noah")
+
+      # Now filter by gender (female only) - sort should remain "name_asc"
+      _html = render_click(view, "select_filter", %{"key" => "gender", "value" => "female"})
+
+      # Only Ava should show (female filter applied)
+      assert has_element?(view, "div", "Ava")
+      refute has_element?(view, "div", "Noah")
+
+      # Change sort again - gender filter should still be applied
+      _html = render_click(view, "select_filter", %{"key" => "sort", "value" => "avg_desc"})
+
+      # Still only Ava (gender filter preserved)
+      assert has_element?(view, "div", "Ava")
+      refute has_element?(view, "div", "Noah")
+
+      # Reset gender to "all" - Noah should reappear
+      _html = render_click(view, "select_filter", %{"key" => "gender", "value" => ""})
+
+      assert has_element?(view, "div", "Ava")
+      assert has_element?(view, "div", "Noah")
+    end
+
+    test "select_filter event sends correct values for each option", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
+
+      ava = name_fixture(%{name: "Ava", gender: :female})
+      noah = name_fixture(%{name: "Noah", gender: :male})
+      sam = name_fixture(%{name: "Sam", gender: :neutral})
+
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, ava.id, 9)
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, noah.id, 8)
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, sam.id, 7)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/shortlist")
+
+      # Lower threshold to show all names
+      _html =
+        view
+        |> form("#shortlist-filters", %{"filters" => %{"threshold_pct" => "0"}})
+        |> render_change()
+
+      # Test male filter - should show Noah and Sam (neutral)
+      _html = render_click(view, "select_filter", %{"key" => "gender", "value" => "male"})
+      refute has_element?(view, "div", "Ava")
+      assert has_element?(view, "div", "Noah")
+      assert has_element?(view, "div", "Sam")
+
+      # Test female filter - should show Ava and Sam (neutral)
+      _html = render_click(view, "select_filter", %{"key" => "gender", "value" => "female"})
+      assert has_element?(view, "div", "Ava")
+      refute has_element?(view, "div", "Noah")
+      assert has_element?(view, "div", "Sam")
+
+      # Test "all" filter - should show everyone
+      _html = render_click(view, "select_filter", %{"key" => "gender", "value" => ""})
+      assert has_element?(view, "div", "Ava")
+      assert has_element?(view, "div", "Noah")
+      assert has_element?(view, "div", "Sam")
+    end
+
+    test "filters persist across multiple filter changes", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
+
+      ava = name_fixture(%{name: "Ava", gender: :female})
+      anna = name_fixture(%{name: "Anna", gender: :female})
+      noah = name_fixture(%{name: "Noah", gender: :male})
+
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, ava.id, 9)
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, anna.id, 8)
+      {:ok, _} = ItTakesAVillage.Families.rate_name(membership, family, noah.id, 7)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/shortlist")
+
+      # Lower threshold
+      _html =
+        view
+        |> form("#shortlist-filters", %{"filters" => %{"threshold_pct" => "0"}})
+        |> render_change()
+
+      # Filter by female gender
+      _html = render_click(view, "select_filter", %{"key" => "gender", "value" => "female"})
+      assert has_element?(view, "div", "Ava")
+      assert has_element?(view, "div", "Anna")
+      refute has_element?(view, "div", "Noah")
+
+      # Add search filter - should combine with gender filter
+      _html =
+        view
+        |> form("#shortlist-filters", %{"filters" => %{"q" => "av"}})
+        |> render_change()
+
+      # Only Ava matches both filters
+      assert has_element?(view, "div", "Ava")
+      refute has_element?(view, "div", "Anna")
+      refute has_element?(view, "div", "Noah")
+
+      # Change sort - gender and search should persist
+      _html = render_click(view, "select_filter", %{"key" => "sort", "value" => "name_asc"})
+
+      # Still only Ava
+      assert has_element?(view, "div", "Ava")
+      refute has_element?(view, "div", "Anna")
+      refute has_element?(view, "div", "Noah")
+    end
+
     test "redirects non-members to the shortlist picker", %{conn: conn} do
       owner = user_fixture()
       family = family_fixture(owner)
