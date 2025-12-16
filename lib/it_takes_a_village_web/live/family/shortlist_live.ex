@@ -95,6 +95,18 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     {:noreply, assign(socket, :filters_open?, not socket.assigns.filters_open?)}
   end
 
+  def handle_event("select_filter", %{"key" => key, "value" => value}, socket) do
+    params = %{key => value}
+
+    socket =
+      socket
+      |> apply_filters(params)
+      |> assign_filters_form()
+      |> load_shortlist()
+
+    {:noreply, socket}
+  end
+
   # Handle PubSub broadcast when any member rates a name
   @impl true
   def handle_info({:rating_updated, _name_id}, socket) do
@@ -261,86 +273,39 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           </div>
 
           <div class="md:col-span-3 min-w-0">
-            <div class="fieldset mb-2">
-              <span class="label mb-1">Groups</span>
-              <div class="dropdown dropdown-bottom w-full min-w-0">
-                <div
-                  tabindex="0"
-                  role="button"
-                  class={[
-                    "w-full min-w-0 input input-bordered flex items-center justify-between cursor-pointer",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary/40"
-                  ]}
-                >
-                  <span class="truncate text-sm flex-1 min-w-0">
-                    <%= if Enum.empty?(@selected_group_ids) do %>
-                      No groups selected
-                    <% else %>
-                      {@family.groups
-                      |> Enum.filter(&MapSet.member?(@selected_group_ids, &1.id))
-                      |> Enum.map(& &1.name)
-                      |> Enum.join(", ")}
-                    <% end %>
-                  </span>
-                  <.icon name="hero-chevron-down" class="size-4 opacity-70 shrink-0" />
-                </div>
-
-                <div
-                  tabindex="0"
-                  class={[
-                    "dropdown-content z-20 mt-2 p-3 w-full max-w-full",
-                    "shadow-lg bg-base-100 rounded-2xl border border-base-300"
-                  ]}
-                >
-                  <%!-- Marker so we can detect "none selected" when checkboxes are all unchecked --%>
-                  <input type="hidden" name="filters[group_ids_present]" value="1" />
-
-                  <div class="max-h-64 overflow-auto space-y-2 pr-1">
-                    <label
-                      :for={g <- @family.groups}
-                      class="flex items-center gap-3 cursor-pointer select-none"
-                    >
-                      <input
-                        type="checkbox"
-                        name="filters[group_ids][]"
-                        value={g.id}
-                        checked={MapSet.member?(@selected_group_ids, g.id)}
-                        class="checkbox checkbox-sm"
-                      />
-                      <span class="flex-1 truncate text-sm">{g.name}</span>
-                    </label>
-                  </div>
-
-                  <div class="mt-3 pt-3 border-t border-base-300 flex items-center justify-between">
-                    <.button type="button" phx-click="select_all_groups" variant="ghost" size="sm">
-                      All
-                    </.button>
-                    <.button type="button" phx-click="clear_groups" variant="ghost" size="sm">
-                      None
-                    </.button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="md:col-span-2">
-            <.input
-              field={@form[:gender]}
-              type="select"
-              label="Gender"
-              options={gender_options()}
-              class="select select-bordered w-full"
+            <.multi_select_dropdown
+              id="shortlist-groups-filter"
+              label="Groups"
+              options={@family.groups}
+              selected={@selected_group_ids}
+              option_label={& &1.name}
+              option_value={& &1.id}
+              field_name="filters[group_ids][]"
+              marker_field="filters[group_ids_present]"
+              on_select_all="select_all_groups"
+              on_clear="clear_groups"
             />
           </div>
 
           <div class="md:col-span-2">
-            <.input
-              field={@form[:sort]}
-              type="select"
+            <.select_dropdown
+              id="shortlist-gender-filter"
+              label="Gender"
+              value={@form[:gender].value}
+              options={gender_options()}
+              on_change="select_filter"
+              value_key="gender"
+            />
+          </div>
+
+          <div class="md:col-span-2">
+            <.select_dropdown
+              id="shortlist-sort-filter"
               label="Sort"
+              value={@form[:sort].value}
               options={sort_options()}
-              class="select select-bordered w-full"
+              on_change="select_filter"
+              value_key="sort"
             />
           </div>
 
