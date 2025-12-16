@@ -332,46 +332,27 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert has_element?(view, "div", "Ava")
       refute has_element?(view, "div", "Noah")
 
+      # Lower threshold to show both names
       _html =
         view
-        |> form("#shortlist-filters", %{
-          "filters" => %{
-            "threshold_pct" => "0",
-            "gender" => "",
-            "q" => "",
-            "sort" => "avg_desc"
-          }
-        })
+        |> form("#shortlist-filters", %{"filters" => %{"threshold_pct" => "0"}})
         |> render_change()
 
       assert has_element?(view, "div", "Ava")
       assert has_element?(view, "div", "Noah")
 
-      _html =
-        view
-        |> form("#shortlist-filters", %{
-          "filters" => %{
-            "threshold_pct" => "0",
-            "gender" => "male",
-            "q" => "",
-            "sort" => "avg_desc"
-          }
-        })
-        |> render_change()
+      # Filter by gender using dropdown event (gender/sort now use select_filter event)
+      _html = render_click(view, "select_filter", %{"key" => "gender", "value" => "male"})
 
       refute has_element?(view, "div", "Ava")
       assert has_element?(view, "div", "Noah")
 
+      # Reset gender and filter by search
+      _html = render_click(view, "select_filter", %{"key" => "gender", "value" => ""})
+
       _html =
         view
-        |> form("#shortlist-filters", %{
-          "filters" => %{
-            "threshold_pct" => "0",
-            "gender" => "",
-            "q" => "av",
-            "sort" => "avg_desc"
-          }
-        })
+        |> form("#shortlist-filters", %{"filters" => %{"q" => "av"}})
         |> render_change()
 
       assert has_element?(view, "div", "Ava")
