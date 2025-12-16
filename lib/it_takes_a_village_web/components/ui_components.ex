@@ -8,6 +8,7 @@ defmodule ItTakesAVillageWeb.UIComponents do
   use Phoenix.Component
   use Gettext, backend: ItTakesAVillageWeb.Gettext
 
+  alias Phoenix.LiveView.JS
   import ItTakesAVillageWeb.CoreComponents
 
   attr :max_width, :atom,
@@ -226,6 +227,170 @@ defmodule ItTakesAVillageWeb.UIComponents do
         </div>
       </div>
       <div class="modal-backdrop" phx-click={@on_cancel}></div>
+    </div>
+    """
+  end
+
+  @doc """
+  Renders a single-select dropdown to replace native select elements.
+
+  ## Examples
+
+      <.select_dropdown
+        id="gender-filter"
+        label="Gender"
+        value={@filters.gender}
+        options={[{"All", ""}, {"Male", "male"}, {"Female", "female"}]}
+        on_change="filter_changed"
+        value_key="gender"
+      />
+  """
+  attr :id, :string, required: true
+  attr :label, :string, default: nil
+  attr :value, :any, required: true
+  attr :options, :list, required: true, doc: "List of {label, value} tuples"
+  attr :on_change, :string, required: true
+  attr :value_key, :string, required: true, doc: "Key name for phx-value-*"
+  attr :class, :any, default: []
+
+  def select_dropdown(assigns) do
+    selected_label =
+      Enum.find_value(assigns.options, "Select...", fn {label, val} ->
+        if to_string(val) == to_string(assigns.value), do: label
+      end)
+
+    assigns = assign(assigns, :selected_label, selected_label)
+
+    ~H"""
+    <div class={["fieldset mb-2", @class]}>
+      <span :if={@label} class="label mb-1">{@label}</span>
+      <div id={@id} class="dropdown dropdown-bottom w-full">
+        <div
+          tabindex="0"
+          role="button"
+          class={[
+            "w-full input input-bordered flex items-center justify-between cursor-pointer",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary/40"
+          ]}
+        >
+          <span class="truncate text-sm flex-1">{@selected_label}</span>
+          <.icon name="hero-chevron-down" class="size-4 opacity-70 shrink-0" />
+        </div>
+        <ul
+          tabindex="0"
+          class="dropdown-content z-20 mt-2 menu p-2 w-full shadow-lg bg-base-100 rounded-box border border-base-300"
+        >
+          <li :for={{label, val} <- @options}>
+            <button
+              type="button"
+              phx-click={JS.push(@on_change, value: %{key: @value_key, value: val})}
+              class={[to_string(val) == to_string(@value) && "bg-base-200 font-semibold"]}
+            >
+              {label}
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+    """
+  end
+
+  @doc """
+  Renders a multi-select dropdown with checkboxes.
+
+  ## Examples
+
+      <.multi_select_dropdown
+        id="groups-filter"
+        label="Groups"
+        options={@family.groups}
+        selected={@selected_group_ids}
+        option_label={& &1.name}
+        option_value={& &1.id}
+        field_name="filters[group_ids][]"
+        on_select_all="select_all_groups"
+        on_clear="clear_groups"
+      />
+  """
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :options, :list, required: true
+  attr :selected, :any, required: true, doc: "MapSet of selected values"
+  attr :option_label, :any, required: true, doc: "Function to get label from option"
+  attr :option_value, :any, required: true, doc: "Function to get value from option"
+  attr :field_name, :string, required: true
+  attr :marker_field, :string, default: nil, doc: "Hidden field to detect empty selection"
+  attr :on_select_all, :string, default: nil
+  attr :on_clear, :string, default: nil
+  attr :class, :any, default: []
+
+  def multi_select_dropdown(assigns) do
+    selected_labels =
+      assigns.options
+      |> Enum.filter(&MapSet.member?(assigns.selected, assigns.option_value.(&1)))
+      |> Enum.map(&assigns.option_label.(&1))
+      |> Enum.join(", ")
+
+    display_text = if selected_labels == "", do: "None selected", else: selected_labels
+    assigns = assign(assigns, :display_text, display_text)
+
+    ~H"""
+    <div class={["fieldset mb-2", @class]}>
+      <span class="label mb-1">{@label}</span>
+      <div class="dropdown dropdown-bottom w-full min-w-0">
+        <div
+          tabindex="0"
+          role="button"
+          class={[
+            "w-full min-w-0 input input-bordered flex items-center justify-between cursor-pointer",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary/40"
+          ]}
+        >
+          <span class="truncate text-sm flex-1 min-w-0">{@display_text}</span>
+          <.icon name="hero-chevron-down" class="size-4 opacity-70 shrink-0" />
+        </div>
+
+        <div
+          tabindex="0"
+          class={[
+            "dropdown-content z-20 mt-2 p-3 w-full max-w-full",
+            "shadow-lg bg-base-100 rounded-2xl border border-base-300"
+          ]}
+        >
+          <input :if={@marker_field} type="hidden" name={@marker_field} value="1" />
+
+          <div class="max-h-64 overflow-auto space-y-2 pr-1">
+            <label :for={opt <- @options} class="flex items-center gap-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                name={@field_name}
+                value={@option_value.(opt)}
+                checked={MapSet.member?(@selected, @option_value.(opt))}
+                class="checkbox checkbox-sm"
+              />
+              <span class="flex-1 truncate text-sm">{@option_label.(opt)}</span>
+            </label>
+          </div>
+
+          <div
+            :if={@on_select_all || @on_clear}
+            class="mt-3 pt-3 border-t border-base-300 flex items-center justify-between"
+          >
+            <.button
+              :if={@on_select_all}
+              type="button"
+              phx-click={@on_select_all}
+              variant="ghost"
+              size="sm"
+            >
+              All
+            </.button>
+            <.button :if={@on_clear} type="button" phx-click={@on_clear} variant="ghost" size="sm">
+              None
+            </.button>
+          </div>
+        </div>
+      </div>
     </div>
     """
   end
