@@ -298,6 +298,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
               options={gender_options()}
               on_change="select_filter"
               value_key="gender"
+              auto_close
             />
           </div>
 
@@ -309,6 +310,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
               options={sort_options()}
               on_change="select_filter"
               value_key="sort"
+              auto_close
             />
           </div>
 

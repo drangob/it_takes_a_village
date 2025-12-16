@@ -251,6 +251,7 @@ defmodule ItTakesAVillageWeb.UIComponents do
   attr :options, :list, required: true, doc: "List of {label, value} tuples"
   attr :on_change, :string, required: true
   attr :value_key, :string, required: true, doc: "Key name for phx-value-*"
+  attr :auto_close, :boolean, default: false, doc: "Auto-close dropdown after selection"
   attr :class, :any, default: []
 
   def select_dropdown(assigns) do
@@ -284,6 +285,7 @@ defmodule ItTakesAVillageWeb.UIComponents do
             <button
               type="button"
               phx-click={JS.push(@on_change, value: %{key: @value_key, value: val})}
+              onclick={@auto_close && "document.activeElement.blur()"}
               class={[to_string(val) == to_string(@value) && "bg-base-200 font-semibold"]}
             >
               {label}
