@@ -51,6 +51,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> assign(:selected_group_ids, selected_group_ids)
     |> assign(:include_incomplete_parent_ratings?, false)
     |> assign(:filters_open?, false)
+    |> assign(:selected_name, nil)
+    |> assign(:name_ratings, nil)
     |> maybe_assign_back_button()
     |> assign_filters_form()
     |> load_shortlist()
@@ -105,6 +107,33 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
       |> load_shortlist()
 
     {:noreply, socket}
+  end
+
+  def handle_event("show_name_details", %{"name-id" => name_id, "name" => name}, socket) do
+    group_ids = MapSet.to_list(socket.assigns.selected_group_ids)
+
+    # Start async task to load ratings
+    {:noreply,
+     socket
+     |> assign(:selected_name, %{id: name_id, name: name})
+     |> assign(:name_ratings, nil)
+     |> start_async(:load_name_ratings, fn ->
+       Families.get_name_ratings_by_groups(name_id, group_ids)
+     end)}
+  end
+
+  def handle_event("close_name_modal", _params, socket) do
+    {:noreply, assign(socket, selected_name: nil, name_ratings: nil)}
+  end
+
+  # Handle async task result
+  @impl true
+  def handle_async(:load_name_ratings, {:ok, ratings}, socket) do
+    {:noreply, assign(socket, :name_ratings, ratings)}
+  end
+
+  def handle_async(:load_name_ratings, {:exit, _reason}, socket) do
+    {:noreply, assign(socket, :name_ratings, [])}
   end
 
   # Handle PubSub broadcast when any member rates a name
@@ -199,6 +228,12 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
         />
       </div>
     </.page>
+
+    <.name_ratings_modal
+      :if={@selected_name}
+      name={@selected_name.name}
+      ratings={@name_ratings}
+    />
     """
   end
 
@@ -355,7 +390,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
   defp shortlist_panel(assigns) do
     ~H"""
-    <.card class="border border-base-300">
+    <.card class="border border-base-300" body_class="p-4">
       <.empty_state
         :if={@rows_count == 0}
         icon="hero-list-bullet"
@@ -376,42 +411,103 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
   defp shortlist_row(assigns) do
     ~H"""
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 py-4">
-      <div class="min-w-0">
-        <div class="flex items-center gap-2">
-          <div :if={@sort == :avg_desc} class="badge badge-neutral font-mono tabular-nums">
-            {"#" <> to_string(@row.rank)}
+    <button
+      type="button"
+      phx-click="show_name_details"
+      phx-value-name-id={@row.name.id}
+      phx-value-name={@row.name.name}
+      class="w-full text-left cursor-pointer hover:bg-base-300/60 active:bg-base-300 transition-colors rounded-lg p-4 my-2"
+    >
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <div :if={@sort == :avg_desc} class="badge badge-neutral font-mono tabular-nums">
+              {"#" <> to_string(@row.rank)}
+            </div>
+            <div class="text-lg font-semibold truncate">{@row.name.name}</div>
+            <span class="badge badge-outline">{gender_label(@row.name.gender)}</span>
           </div>
-          <div class="text-lg font-semibold truncate">{@row.name.name}</div>
-          <span class="badge badge-outline">{gender_label(@row.name.gender)}</span>
+
+          <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            <span class="badge badge-secondary font-mono tabular-nums">
+              {Utils.format_score(@row.avg_score)}/10
+            </span>
+            <span class="text-base-content/60">
+              {@row.ratings_count} rating(s)
+            </span>
+            <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
+              · You:
+              <span class="font-mono tabular-nums">{Utils.format_score(@row.viewer_score)}/10</span>
+            </span>
+          </div>
         </div>
 
-        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
-          <span class="badge badge-secondary font-mono tabular-nums">
-            {Utils.format_score(@row.avg_score)}/10
-          </span>
-          <span class="text-base-content/60">
-            {@row.ratings_count} rating(s)
-          </span>
-          <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
-            · You:
-            <span class="font-mono tabular-nums">{Utils.format_score(@row.viewer_score)}/10</span>
-          </span>
+        <div class="flex-none w-full md:w-56">
+          <progress
+            class="progress progress-secondary w-full"
+            value={@row.avg_score}
+            max="10"
+          />
+          <div class="mt-2 text-xs opacity-60 flex items-center justify-between">
+            <span>0</span>
+            <span>10</span>
+          </div>
         </div>
       </div>
+    </button>
+    """
+  end
 
-      <div class="flex-none w-full md:w-56">
-        <progress
-          class="progress progress-secondary w-full"
-          value={@row.avg_score}
-          max="10"
-        />
-        <div class="mt-2 text-xs opacity-60 flex items-center justify-between">
-          <span>0</span>
-          <span>10</span>
+  attr :name, :string, required: true
+  attr :ratings, :list, default: nil
+
+  defp name_ratings_modal(assigns) do
+    ~H"""
+    <.modal id="name-ratings-modal" title={@name} on_cancel="close_name_modal">
+      <%= if is_nil(@ratings) do %>
+        <div class="flex justify-center py-8">
+          <span class="loading loading-spinner loading-md"></span>
         </div>
-      </div>
-    </div>
+      <% else %>
+        <div :if={@ratings == []} class="text-center py-4 text-base-content/60">
+          No ratings from the selected groups.
+        </div>
+        <div :if={@ratings != []} class="space-y-3">
+          <div
+            :for={rating <- @ratings}
+            class="flex items-center gap-3 p-2 rounded-lg hover:bg-base-200/50"
+          >
+            <div class="avatar">
+              <div class="size-10 rounded-full bg-base-300">
+                <%= if rating.avatar_url do %>
+                  <img src={rating.avatar_url} alt="" />
+                <% else %>
+                  <div class="flex items-center justify-center h-full text-base-content/50">
+                    <.icon name="hero-user" class="size-5" />
+                  </div>
+                <% end %>
+              </div>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="font-medium truncate">
+                {rating.user_name || rating.user_email}
+              </div>
+              <div class="text-xs text-base-content/60">
+                {rating.group_name}
+              </div>
+            </div>
+            <div class="badge badge-secondary font-mono tabular-nums">
+              {Utils.format_score(rating.score)}/10
+            </div>
+          </div>
+        </div>
+      <% end %>
+      <:actions>
+        <.button type="button" phx-click="close_name_modal" variant="ghost">
+          Close
+        </.button>
+      </:actions>
+    </.modal>
     """
   end
 
