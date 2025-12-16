@@ -138,6 +138,104 @@ defmodule ItTakesAVillageWeb.UIComponents do
     """
   end
 
+  @doc """
+  Renders a DaisyUI dropdown menu.
+
+  ## Examples
+
+      <.dropdown id="user-menu">
+        <:trigger>
+          <.button variant="ghost">Options</.button>
+        </:trigger>
+        <:item phx-click="edit">Edit</:item>
+        <:item phx-click="delete" class="text-error">Delete</:item>
+      </.dropdown>
+  """
+  attr :id, :string, required: true
+  attr :position, :atom, values: [:bottom, :bottom_end, :top, :left, :right], default: :bottom
+  attr :class, :any, default: []
+  attr :menu_class, :any, default: []
+
+  slot :trigger, required: true
+  slot :item
+  slot :menu_content, doc: "Custom menu content instead of items"
+
+  def dropdown(assigns) do
+    ~H"""
+    <div class={["dropdown", dropdown_position_class(@position), @class]}>
+      <div tabindex="0" role="button">
+        {render_slot(@trigger)}
+      </div>
+      <ul
+        tabindex="0"
+        class={[
+          "dropdown-content z-20 menu p-2 shadow-lg bg-base-100 rounded-box w-52",
+          @menu_class
+        ]}
+      >
+        <%= if @menu_content != [] do %>
+          {render_slot(@menu_content)}
+        <% else %>
+          <li :for={item <- @item}>
+            <button type="button">
+              {render_slot(item)}
+            </button>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+    """
+  end
+
+  @doc """
+  Renders a confirmation modal dialog.
+
+  ## Examples
+
+      <.confirm_modal
+        :if={@confirm_modal == "delete"}
+        title="Delete Item"
+        message="Are you sure? This cannot be undone."
+        on_confirm="confirm_action"
+        on_cancel="hide_confirm"
+        confirm_variant="error"
+        confirm_text="Delete"
+      />
+  """
+  attr :title, :string, default: "Confirm"
+  attr :message, :string, required: true
+  attr :on_confirm, :string, required: true
+  attr :on_cancel, :string, required: true
+  attr :confirm_text, :string, default: "Confirm"
+  attr :cancel_text, :string, default: "Cancel"
+  attr :confirm_variant, :string, values: ~w(primary error), default: "primary"
+
+  def confirm_modal(assigns) do
+    ~H"""
+    <div class="modal modal-open">
+      <div class="modal-box">
+        <h3 class="font-bold text-lg mb-4">{@title}</h3>
+        <p class="text-base-content/80">{@message}</p>
+        <div class="modal-action">
+          <.button type="button" phx-click={@on_cancel} variant="ghost">
+            {@cancel_text}
+          </.button>
+          <.button type="button" phx-click={@on_confirm} variant={@confirm_variant}>
+            {@confirm_text}
+          </.button>
+        </div>
+      </div>
+      <div class="modal-backdrop" phx-click={@on_cancel}></div>
+    </div>
+    """
+  end
+
+  defp dropdown_position_class(:bottom), do: "dropdown-bottom"
+  defp dropdown_position_class(:bottom_end), do: "dropdown-bottom dropdown-end"
+  defp dropdown_position_class(:top), do: "dropdown-top"
+  defp dropdown_position_class(:left), do: "dropdown-left"
+  defp dropdown_position_class(:right), do: "dropdown-right"
+
   defp max_width_class(:sm), do: "max-w-sm"
   defp max_width_class(:md), do: "max-w-md"
   defp max_width_class(:lg), do: "max-w-lg"
