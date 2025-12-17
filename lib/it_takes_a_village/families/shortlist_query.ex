@@ -191,11 +191,13 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
       select: %{
         id: name.id,
         name: name,
+        # IMPORTANT: Keep ORDER BY in sync with sort_clause(:avg_desc) below
         rank:
           fragment(
-            "row_number() OVER (ORDER BY ? DESC, ? DESC)",
+            "row_number() OVER (ORDER BY ? DESC, ? DESC, ? ASC)",
             stats.avg_score,
-            stats.ratings_count
+            stats.ratings_count,
+            name.id
           ),
         avg_score: stats.avg_score,
         ratings_count: stats.ratings_count,
@@ -274,6 +276,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
       asc: dynamic([name, _stats, _parent_counts, _viewer_rating], name.id)
     ]
 
+  # IMPORTANT: Keep in sync with rank calculation in base_query/4 above
   defp sort_clause(:avg_desc),
     do: [
       desc: dynamic([_name, stats, _parent_counts, _viewer_rating], stats.avg_score),

@@ -63,5 +63,31 @@ defmodule ItTakesAVillage.Families.ShortlistQueryTest do
 
       assert Enum.map(first_call, & &1.id) == Enum.map(second_call, & &1.id)
     end
+
+    # Regression test for GitHub issue #4
+    test "rank numbers match visual order when names have tied scores" do
+      parent = user_fixture()
+      family = family_fixture(parent)
+      membership = Families.get_user_membership(parent, family)
+
+      # Create names with identical scores (forces tiebreaker by name.id)
+      names = for _ <- 1..5, do: name_fixture()
+
+      for name <- names do
+        {:ok, _} = Families.rate_name(membership, family, name.id, 8)
+      end
+
+      results = Families.list_shortlist_names(membership, family, sort: :avg_desc)
+
+      # Ranks should be sequential (1, 2, 3, 4, 5) matching the result order
+      ranks = Enum.map(results, & &1.rank)
+      assert ranks == Enum.to_list(1..length(results))
+
+      # Verify ranks are assigned in the same order as the results appear
+      for {row, index} <- Enum.with_index(results, 1) do
+        assert row.rank == index,
+               "Row at position #{index} has rank #{row.rank}, expected #{index}"
+      end
+    end
   end
 end
