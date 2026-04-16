@@ -78,85 +78,74 @@ defmodule ItTakesAVillage.Families.Finetuning.Elo do
   """
   def compute_stats(comparisons, pool_name_ids) when is_list(comparisons) do
     pool_set = MapSet.new(pool_name_ids)
-    elo_ratings = compute(comparisons, pool_name_ids)
 
-    base_stats =
-      Map.new(pool_name_ids, fn id ->
-        {id, %{elo: Map.get(elo_ratings, id, @base_rating), wins: 0, losses: 0, draws: 0}}
+    relevant =
+      Enum.filter(comparisons, fn c -> c.name_a_id in pool_set and c.name_b_id in pool_set end)
+
+    initial_ratings = Map.new(pool_name_ids, fn id -> {id, @base_rating} end)
+    initial_wld = Map.new(pool_name_ids, fn id -> {id, {0, 0, 0}} end)
+
+    # Single pass: accumulate Elo, W/L/D, and round snapshots together
+    {final_ratings, wld, round_snapshots} =
+      relevant
+      |> Enum.group_by(& &1.round)
+      |> Enum.sort_by(fn {round, _} -> round end)
+      |> Enum.reduce({initial_ratings, initial_wld, %{}}, fn {round, round_comps},
+                                                             {ratings, wld_acc, snapshots} ->
+        {new_ratings, new_wld} =
+          Enum.reduce(round_comps, {ratings, wld_acc}, fn c, {r, w} ->
+            new_r = update_ratings(r, c)
+
+            new_w =
+              cond do
+                is_nil(c.winner_name_id) ->
+                  w
+                  |> Map.update!(c.name_a_id, fn {wi, l, d} -> {wi, l, d + 1} end)
+                  |> Map.update!(c.name_b_id, fn {wi, l, d} -> {wi, l, d + 1} end)
+
+                true ->
+                  loser_id =
+                    if c.winner_name_id == c.name_a_id, do: c.name_b_id, else: c.name_a_id
+
+                  w
+                  |> Map.update!(c.winner_name_id, fn {wi, l, d} -> {wi + 1, l, d} end)
+                  |> Map.update!(loser_id, fn {wi, l, d} -> {wi, l + 1, d} end)
+              end
+
+            {new_r, new_w}
+          end)
+
+        new_snapshots =
+          Enum.reduce(pool_name_ids, snapshots, fn id, acc ->
+            entry = {round, Map.get(new_ratings, id, @base_rating)}
+            Map.update(acc, id, [entry], &[entry | &1])
+          end)
+
+        {new_ratings, new_wld, new_snapshots}
       end)
 
-    stats =
-      comparisons
-      |> Enum.filter(fn c -> c.name_a_id in pool_set and c.name_b_id in pool_set end)
-      |> Enum.reduce(base_stats, fn c, acc ->
-        cond do
-          is_nil(c.winner_name_id) ->
-            acc
-            |> update_in([c.name_a_id, :draws], &((&1 || 0) + 1))
-            |> update_in([c.name_b_id, :draws], &((&1 || 0) + 1))
+    round_snapshots =
+      Map.new(round_snapshots, fn {id, entries} -> {id, Enum.reverse(entries)} end)
 
-          true ->
-            loser_id = if c.winner_name_id == c.name_a_id, do: c.name_b_id, else: c.name_a_id
-
-            acc
-            |> update_in([c.winner_name_id, :wins], &((&1 || 0) + 1))
-            |> update_in([loser_id, :losses], &((&1 || 0) + 1))
-        end
-      end)
-
-    # Compute per-round Elo snapshots for stability/trend
-    round_elos = compute_round_snapshots(comparisons, pool_name_ids)
-
-    Map.new(stats, fn {id, s} ->
-      total = s.wins + s.losses + s.draws
-      win_rate = if total > 0, do: s.wins / total, else: 0.0
-      elos_by_round = Map.get(round_elos, id, [])
+    Map.new(pool_name_ids, fn id ->
+      {wins, losses, draws} = Map.get(wld, id, {0, 0, 0})
+      total = wins + losses + draws
+      win_rate = if total > 0, do: wins / total, else: 0.0
+      elos_by_round = Map.get(round_snapshots, id, [])
 
       {id,
-       Map.merge(s, %{
+       %{
+         elo: Map.get(final_ratings, id, @base_rating),
+         wins: wins,
+         losses: losses,
+         draws: draws,
          comparisons: total,
          win_rate: win_rate,
          confidence: confidence_level(total),
          stability: stability_label(elos_by_round),
          trend: trend_label(elos_by_round)
-       })}
+       }}
     end)
-  end
-
-  @doc """
-  Computes Elo snapshots at the end of each round.
-  Returns `%{name_id => [{round, elo}]}`.
-  """
-  def compute_round_snapshots(comparisons, pool_name_ids) do
-    pool_set = MapSet.new(pool_name_ids)
-
-    relevant =
-      Enum.filter(comparisons, fn c -> c.name_a_id in pool_set and c.name_b_id in pool_set end)
-
-    rounds =
-      relevant
-      |> Enum.map(& &1.round)
-      |> Enum.uniq()
-      |> Enum.sort()
-
-    {snapshots, _} =
-      Enum.reduce(rounds, {%{}, Map.new(pool_name_ids, &{&1, @base_rating})}, fn round,
-                                                                                 {acc, ratings} ->
-        round_comparisons = Enum.filter(relevant, &(&1.round == round))
-
-        new_ratings =
-          Enum.reduce(round_comparisons, ratings, fn c, r -> update_ratings(r, c) end)
-
-        new_acc =
-          Enum.reduce(pool_name_ids, acc, fn id, a ->
-            entry = {round, Map.get(new_ratings, id, @base_rating)}
-            Map.update(a, id, [entry], &(&1 ++ [entry]))
-          end)
-
-        {new_acc, new_ratings}
-      end)
-
-    snapshots
   end
 
   defp confidence_level(comparisons) when comparisons < 3, do: :low

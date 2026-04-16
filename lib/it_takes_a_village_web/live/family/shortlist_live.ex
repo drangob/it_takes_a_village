@@ -702,11 +702,6 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   defp parse_sort("avg_desc"), do: :avg_desc
   defp parse_sort(_), do: :avg_desc
 
-  defp gender_label(:male), do: "Boy"
-  defp gender_label(:female), do: "Girl"
-  defp gender_label(:neutral), do: "Neutral"
-  defp gender_label(_), do: "Unknown"
-
   defp to_int(nil, default), do: default
 
   defp to_int(val, default) when is_binary(val) do
