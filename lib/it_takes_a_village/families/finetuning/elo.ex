@@ -104,10 +104,91 @@ defmodule ItTakesAVillage.Families.Finetuning.Elo do
         end
       end)
 
+    # Compute per-round Elo snapshots for stability/trend
+    round_elos = compute_round_snapshots(comparisons, pool_name_ids)
+
     Map.new(stats, fn {id, s} ->
       total = s.wins + s.losses + s.draws
       win_rate = if total > 0, do: s.wins / total, else: 0.0
-      {id, Map.merge(s, %{comparisons: total, win_rate: win_rate})}
+      elos_by_round = Map.get(round_elos, id, [])
+
+      {id,
+       Map.merge(s, %{
+         comparisons: total,
+         win_rate: win_rate,
+         confidence: confidence_level(total),
+         stability: stability_label(elos_by_round),
+         trend: trend_label(elos_by_round)
+       })}
     end)
+  end
+
+  @doc """
+  Computes Elo snapshots at the end of each round.
+  Returns `%{name_id => [{round, elo}]}`.
+  """
+  def compute_round_snapshots(comparisons, pool_name_ids) do
+    pool_set = MapSet.new(pool_name_ids)
+
+    relevant =
+      Enum.filter(comparisons, fn c -> c.name_a_id in pool_set and c.name_b_id in pool_set end)
+
+    rounds =
+      relevant
+      |> Enum.map(& &1.round)
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    {snapshots, _} =
+      Enum.reduce(rounds, {%{}, Map.new(pool_name_ids, &{&1, @base_rating})}, fn round,
+                                                                                   {acc, ratings} ->
+        round_comparisons = Enum.filter(relevant, &(&1.round == round))
+
+        new_ratings =
+          Enum.reduce(round_comparisons, ratings, fn c, r -> update_ratings(r, c) end)
+
+        new_acc =
+          Enum.reduce(pool_name_ids, acc, fn id, a ->
+            entry = {round, Map.get(new_ratings, id, @base_rating)}
+            Map.update(a, id, [entry], &(&1 ++ [entry]))
+          end)
+
+        {new_acc, new_ratings}
+      end)
+
+    snapshots
+  end
+
+  defp confidence_level(comparisons) when comparisons < 3, do: :low
+  defp confidence_level(comparisons) when comparisons < 7, do: :medium
+  defp confidence_level(_), do: :high
+
+  defp stability_label(elos_by_round) when length(elos_by_round) < 3, do: :shifting
+
+  defp stability_label(elos_by_round) do
+    last_3 = Enum.take(elos_by_round, -3) |> Enum.map(&elem(&1, 1))
+    max_elo = Enum.max(last_3)
+    min_elo = Enum.min(last_3)
+    range = max_elo - min_elo
+
+    cond do
+      range < 30.0 -> :settled
+      range < 80.0 -> :shifting
+      true -> :volatile
+    end
+  end
+
+  defp trend_label(elos_by_round) when length(elos_by_round) < 2, do: :steady
+
+  defp trend_label(elos_by_round) do
+    last_2 = Enum.take(elos_by_round, -2) |> Enum.map(&elem(&1, 1))
+    [prev, current] = last_2
+    diff = current - prev
+
+    cond do
+      diff > 15.0 -> :rising
+      diff < -15.0 -> :falling
+      true -> :steady
+    end
   end
 end

@@ -297,7 +297,19 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     """
   end
 
-  # --- Results view (Phase 4 placeholder with basic ranking) ---
+  # --- Results view ---
+
+  @default_stat %{
+    elo: 1500.0,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    comparisons: 0,
+    win_rate: 0.0,
+    confidence: :low,
+    stability: :shifting,
+    trend: :steady
+  }
 
   attr :pool_names, :list, required: true
   attr :stats, :map, required: true
@@ -305,20 +317,10 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :is_parent?, :boolean, required: true
 
   defp results_view(assigns) do
-    # Build ranked list sorted by Elo
     ranked =
       assigns.pool_names
       |> Enum.map(fn entry ->
-        stat =
-          Map.get(assigns.stats, entry.name_id, %{
-            elo: 1500.0,
-            wins: 0,
-            losses: 0,
-            draws: 0,
-            comparisons: 0,
-            win_rate: 0.0
-          })
-
+        stat = Map.get(assigns.stats, entry.name_id, @default_stat)
         Map.merge(stat, %{name: entry.name, name_id: entry.name_id})
       end)
       |> Enum.sort_by(& &1.elo, :desc)
@@ -337,25 +339,33 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
         No comparisons yet. Start a round to build rankings.
       </div>
 
-      <div class="space-y-2">
+      <div class="space-y-3">
         <div
           :for={{entry, rank} <- @ranked}
-          class="flex items-center justify-between p-4 rounded-lg bg-base-300/50"
+          class="p-4 rounded-lg bg-base-300/50"
         >
-          <div class="flex items-center gap-3">
-            <div class="badge badge-neutral font-mono tabular-nums">
-              {"#" <> to_string(rank)}
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="badge badge-neutral font-mono tabular-nums">
+                {"#" <> to_string(rank)}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold">{entry.name.name}</span>
+                  <span class="badge badge-outline badge-sm">
+                    {gender_label(entry.name.gender)}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div>
-              <span class="font-semibold">{entry.name.name}</span>
-              <span class="badge badge-outline badge-sm ml-2">
-                {gender_label(entry.name.gender)}
-              </span>
+
+            <div class="badge badge-secondary font-mono tabular-nums text-lg px-3 py-3">
+              {round(entry.elo)}
             </div>
           </div>
 
-          <div class="flex items-center gap-4 text-sm">
-            <div class="font-mono tabular-nums">
+          <div class="mt-2 flex flex-wrap items-center gap-2 text-sm ml-10">
+            <span class="font-mono tabular-nums">
               <span class="text-success">{entry.wins}W</span>
               <span class="text-base-content/40"> - </span>
               <span class="text-error">{entry.losses}L</span>
@@ -363,10 +373,25 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                 <span class="text-base-content/40"> - </span>
                 <span class="text-base-content/60">{entry.draws}D</span>
               <% end %>
-            </div>
-            <div class="badge badge-secondary font-mono tabular-nums">
-              {round(entry.elo)}
-            </div>
+            </span>
+
+            <span class={[
+              "badge badge-sm",
+              confidence_class(entry.confidence)
+            ]}>
+              {confidence_label(entry.confidence)}
+            </span>
+
+            <span class={[
+              "badge badge-sm",
+              stability_class(entry.stability)
+            ]}>
+              {stability_label(entry.stability)}
+            </span>
+
+            <span :if={entry.trend != :steady} class="text-xs">
+              {trend_icon(entry.trend)} {trend_label(entry.trend)}
+            </span>
           </div>
         </div>
       </div>
@@ -379,6 +404,34 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     </div>
     """
   end
+
+  defp confidence_class(:high), do: "badge-success"
+  defp confidence_class(:medium), do: "badge-warning"
+  defp confidence_class(:low), do: "badge-ghost"
+  defp confidence_class(_), do: "badge-ghost"
+
+  defp confidence_label(:high), do: "High confidence"
+  defp confidence_label(:medium), do: "Building confidence"
+  defp confidence_label(:low), do: "Need more data"
+  defp confidence_label(_), do: "Need more data"
+
+  defp stability_class(:settled), do: "badge-success"
+  defp stability_class(:shifting), do: "badge-warning"
+  defp stability_class(:volatile), do: "badge-error"
+  defp stability_class(_), do: "badge-ghost"
+
+  defp stability_label(:settled), do: "Settled"
+  defp stability_label(:shifting), do: "Shifting"
+  defp stability_label(:volatile), do: "Volatile"
+  defp stability_label(_), do: "New"
+
+  defp trend_icon(:rising), do: "^"
+  defp trend_icon(:falling), do: "v"
+  defp trend_icon(_), do: ""
+
+  defp trend_label(:rising), do: "Rising"
+  defp trend_label(:falling), do: "Falling"
+  defp trend_label(_), do: ""
 
   # --- Events ---
 
