@@ -650,4 +650,68 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert html =~ family.name
     end
   end
+
+  describe "FinetuneLive" do
+    test "shows empty pool state", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/finetune")
+
+      assert has_element?(view, "h2", "Start Fine-Tuning")
+    end
+
+    test "shows pool management after adding names", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = ItTakesAVillage.Families.get_user_membership(user, family)
+      name_a = name_fixture(%{name: "Percy", gender: :male})
+      name_b = name_fixture(%{name: "Oliver", gender: :male})
+
+      ItTakesAVillage.Families.Finetuning.add_to_pool(family.id, name_a.id, membership.id)
+      ItTakesAVillage.Families.Finetuning.add_to_pool(family.id, name_b.id, membership.id)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/finetune")
+
+      assert has_element?(view, "h2", "Pool")
+      assert has_element?(view, "button", "Start Round")
+    end
+
+    test "can complete a round of H2H comparisons", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = ItTakesAVillage.Families.get_user_membership(user, family)
+      name_a = name_fixture(%{name: "Percy", gender: :male})
+      name_b = name_fixture(%{name: "Oliver", gender: :male})
+
+      ItTakesAVillage.Families.Finetuning.add_to_pool(family.id, name_a.id, membership.id)
+      ItTakesAVillage.Families.Finetuning.add_to_pool(family.id, name_b.id, membership.id)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/finetune")
+
+      # Start round
+      view |> element("button", "Start Round") |> render_click()
+
+      # Should show matchup UI with "vs"
+      assert render(view) =~ "vs"
+      assert render(view) =~ "Round 1"
+
+      # Pick a winner by name ID
+      view
+      |> element("button[phx-value-winner-id='#{name_a.id}']")
+      |> render_click()
+
+      # Round should be complete (only 1 pair for 2 names)
+      assert render(view) =~ "Round 1 complete"
+    end
+  end
 end
