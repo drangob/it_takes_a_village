@@ -50,7 +50,15 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     |> assign(:confirm_remove_name, nil)
     |> maybe_assign_back_button()
     |> load_stats()
+    |> maybe_auto_start_round()
   end
+
+  defp maybe_auto_start_round(%{assigns: %{pool_name_ids: ids}} = socket)
+       when length(ids) >= 2 do
+    start_round(socket)
+  end
+
+  defp maybe_auto_start_round(socket), do: socket
 
   defp maybe_assign_back_button(%{assigns: %{has_multiple_families?: true}} = socket) do
     assign(socket, back_button: {"family picker", ~p"/app/family/rate"})
@@ -96,7 +104,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                   variant={if @view_mode == :rate, do: "secondary", else: "ghost"}
                   size="sm"
                 >
-                  Rate
+                  Compare
                 </.button>
                 <.button
                   type="button"
@@ -105,7 +113,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                   variant={if @view_mode == :results, do: "secondary", else: "ghost"}
                   size="sm"
                 >
-                  Results
+                  My Rankings
                 </.button>
                 <.button
                   :if={length(@parent_stats) > 1}
@@ -115,7 +123,17 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                   variant={if @view_mode == :together, do: "secondary", else: "ghost"}
                   size="sm"
                 >
-                  Together
+                  Our Rankings
+                </.button>
+                <.button
+                  :if={@is_parent?}
+                  type="button"
+                  phx-click="set_view_mode"
+                  phx-value-mode="pool"
+                  variant={if @view_mode == :pool, do: "secondary", else: "ghost"}
+                  size="sm"
+                >
+                  <.icon name="hero-cog-6-tooth" class="size-4" />
                 </.button>
               </div>
             <% end %>
@@ -147,8 +165,15 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
             />
           <% @session != nil -> %>
             <.matchup_view session={@session} />
+          <% length(@pool_names) < 2 -> %>
+            <.empty_pool_state family={@family} />
           <% true -> %>
-            <.ready_to_rate_view pool_names={@pool_names} />
+            <%!-- Fallback: pool has names but no session (shouldn't normally happen due to auto-start) --%>
+            <div class="text-center py-12">
+              <.button type="button" phx-click="start_round" variant="secondary" size="lg">
+                <.icon name="hero-play" class="size-6" /> Start Round
+              </.button>
+            </div>
         <% end %>
       </div>
     </.page>
@@ -186,36 +211,6 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
         </.link>
       </div>
     </.card>
-    """
-  end
-
-  # --- Ready to rate (default landing) ---
-
-  attr :pool_names, :list, required: true
-
-  defp ready_to_rate_view(assigns) do
-    ~H"""
-    <div class="flex flex-col items-center justify-center min-h-[50vh] gap-6">
-      <div class="text-center">
-        <p class="text-base-content/60 mb-2">{length(@pool_names)} names in pool</p>
-      </div>
-      <.button
-        :if={length(@pool_names) >= 2}
-        type="button"
-        phx-click="start_round"
-        variant="secondary"
-        size="lg"
-        class="px-8"
-      >
-        <.icon name="hero-play" class="size-6" /> Start Round
-      </.button>
-      <p :if={length(@pool_names) < 2} class="text-warning text-sm">
-        Add at least 2 names to start comparing.
-      </p>
-      <.button type="button" phx-click="set_view_mode" phx-value-mode="pool" variant="ghost" size="sm">
-        <.icon name="hero-cog-6-tooth" class="size-4" /> Manage pool
-      </.button>
-    </div>
     """
   end
 
@@ -655,26 +650,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   defp agreement_label(agreement) when agreement > 0.5, do: "Medium"
   defp agreement_label(_), do: "Low"
 
-  defp geometric_mean([]), do: 0.0
-  defp geometric_mean([single]), do: single
-
-  defp geometric_mean(values) do
-    # Clamp to small positive floor to avoid log(0)
-    clamped = Enum.map(values, &max(&1, 0.001))
-    n = length(clamped)
-    log_sum = Enum.reduce(clamped, 0.0, fn v, acc -> acc + :math.log(v) end)
-    :math.exp(log_sum / n)
-  end
-
-  # --- Events ---
-
-  @impl true
-  def handle_event("set_view_mode", %{"mode" => mode}, socket) do
-    mode = String.to_existing_atom(mode)
-    {:noreply, assign(socket, :view_mode, mode)}
-  end
-
-  def handle_event("start_round", _params, socket) do
+  defp start_round(socket) do
     %{membership: membership, pool_name_ids: pool_name_ids} = socket.assigns
 
     round = Finetuning.current_round(membership.id) + 1
@@ -684,7 +660,6 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     pairs =
       Finetuning.generate_round_pairs(pool_name_ids, elo_ratings, previous_pairs: previous_pairs)
 
-    # Preload name structs for display
     name_map =
       socket.assigns.pool_names
       |> Enum.map(fn entry -> {entry.name_id, entry.name} end)
@@ -702,7 +677,42 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       raw_pairs: pairs
     }
 
-    {:noreply, assign(socket, :session, session)}
+    assign(socket, :session, session)
+  end
+
+  defp geometric_mean([]), do: 0.0
+  defp geometric_mean([single]), do: single
+
+  defp geometric_mean(values) do
+    # Clamp to small positive floor to avoid log(0)
+    clamped = Enum.map(values, &max(&1, 0.001))
+    n = length(clamped)
+    log_sum = Enum.reduce(clamped, 0.0, fn v, acc -> acc + :math.log(v) end)
+    :math.exp(log_sum / n)
+  end
+
+  # --- Events ---
+
+  @impl true
+  def handle_event("set_view_mode", %{"mode" => mode}, socket) do
+    mode = String.to_existing_atom(mode)
+
+    socket =
+      socket
+      |> assign(:view_mode, mode)
+      |> then(fn s ->
+        if mode == :rate and s.assigns.session == nil do
+          maybe_auto_start_round(s)
+        else
+          s
+        end
+      end)
+
+    {:noreply, socket}
+  end
+
+  def handle_event("start_round", _params, socket) do
+    {:noreply, start_round(socket)}
   end
 
   def handle_event("pick_winner", %{"winner-id" => winner_id}, socket) do
@@ -807,11 +817,12 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     next_index = session.current_index + 1
 
     if next_index >= length(session.pairs) do
-      # Round complete
+      # Round complete — start next round automatically
       {:noreply,
        socket
        |> assign(:session, nil)
        |> load_stats()
+       |> start_round()
        |> put_flash(:info, "Round #{session.round} complete!")}
     else
       {:noreply, assign(socket, :session, %{session | current_index: next_index})}
