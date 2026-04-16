@@ -354,11 +354,16 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :is_parent?, :boolean, required: true
 
   defp results_view(assigns) do
+    all_elos = Enum.map(assigns.stats, fn {_id, s} -> s.elo end)
+    {elo_min, elo_max} = if all_elos == [], do: {1500.0, 1500.0}, else: {Enum.min(all_elos), Enum.max(all_elos)}
+    elo_range = max(elo_max - elo_min, 1.0)
+
     ranked =
       assigns.pool_names
       |> Enum.map(fn entry ->
         stat = Map.get(assigns.stats, entry.name_id, @default_stat)
-        Map.merge(stat, %{name: entry.name, name_id: entry.name_id})
+        normalized = (stat.elo - elo_min) / elo_range
+        Map.merge(stat, %{name: entry.name, name_id: entry.name_id, normalized: normalized})
       end)
       |> Enum.sort_by(& &1.elo, :desc)
       |> Enum.with_index(1)
@@ -397,7 +402,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
             </div>
 
             <div class="badge badge-secondary font-mono tabular-nums text-lg px-3 py-3">
-              {round(entry.win_rate * 100)}%
+              {round(entry.normalized * 100)}%
             </div>
           </div>
 
@@ -592,7 +597,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                       {pe.user.name || pe.user.email |> String.split("@") |> hd()}
                     </span>
                     <span class="font-mono tabular-nums badge badge-sm badge-secondary">
-                      {round(pe.win_rate * 100)}%
+                      {round(pe.normalized * 100)}%
                     </span>
                   </div>
                 </div>
