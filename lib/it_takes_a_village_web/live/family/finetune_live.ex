@@ -470,7 +470,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
               {stability_label(entry.stability)}
             </span>
 
-            <span :if={entry.trend != :steady} class="text-xs">
+            <span :if={entry.trend != :steady} class="text-xs whitespace-nowrap">
               {trend_icon(entry.trend)} {trend_label(entry.trend)}
             </span>
           </div>
@@ -592,7 +592,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           :for={{entry, rank} <- @combined}
           class="p-4 rounded-lg bg-base-300/50"
         >
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-3">
               <div class="badge badge-neutral font-mono tabular-nums">
                 {"#" <> to_string(rank)}
@@ -610,7 +610,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                 type="button"
                 x-on:click="open = !open"
                 class={[
-                  "badge gap-1 cursor-pointer hover:brightness-110 transition",
+                  "badge gap-1 cursor-pointer hover:brightness-110 transition whitespace-nowrap",
                   agreement_class(entry.agreement)
                 ]}
               >

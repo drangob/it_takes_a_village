@@ -32,12 +32,15 @@ defmodule ItTakesAVillageWeb.UIComponents do
 
   def page_header(assigns) do
     ~H"""
-    <div class={["flex items-start justify-between gap-4", @actions == [] && "justify-start"]}>
+    <div class={[
+      "flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4",
+      @actions == [] && "sm:justify-start"
+    ]}>
       <div class="min-w-0">
         <h1 class="text-3xl font-bold truncate">{@title}</h1>
         <p :if={not is_nil(@subtitle)} class="mt-1 text-base-content/70">{@subtitle}</p>
       </div>
-      <div :if={@actions != []} class="flex-none flex items-center gap-2">
+      <div :if={@actions != []} class="flex-none flex items-center gap-2 flex-wrap">
         {render_slot(@actions)}
       </div>
     </div>
