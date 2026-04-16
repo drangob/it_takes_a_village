@@ -29,11 +29,13 @@ defmodule ItTakesAVillageWeb.Family.PickerLive do
   defp destination_from_action(:details), do: :details
   defp destination_from_action(:rate), do: :rate
   defp destination_from_action(:shortlist), do: :shortlist
+  defp destination_from_action(:finetune), do: :finetune
   defp destination_from_action(_), do: :details
 
   defp family_path(:details, family), do: ~p"/app/families/#{family.id}"
   defp family_path(:rate, family), do: ~p"/app/families/#{family.id}/rate"
   defp family_path(:shortlist, family), do: ~p"/app/families/#{family.id}/shortlist"
+  defp family_path(:finetune, family), do: ~p"/app/families/#{family.id}/finetune"
 
   @impl true
   def render(assigns) do
@@ -59,8 +61,10 @@ defmodule ItTakesAVillageWeb.Family.PickerLive do
   defp page_title(:details), do: "Family"
   defp page_title(:rate), do: "Rate names"
   defp page_title(:shortlist), do: "Shortlist"
+  defp page_title(:finetune), do: "Fine-tune"
 
   defp page_subtitle(:details), do: "Choose a family"
   defp page_subtitle(:rate), do: "Choose a family to rate names"
   defp page_subtitle(:shortlist), do: "Choose a family to view the shortlist"
+  defp page_subtitle(:finetune), do: "Choose a family to fine-tune names"
 end

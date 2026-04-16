@@ -9,7 +9,7 @@ defmodule ItTakesAVillageWeb.LiveNav do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [attach_hook: 4]
 
-  @type nav_section :: :rate | :family | :shortlist | nil
+  @type nav_section :: :rate | :family | :shortlist | :finetune | nil
 
   def on_mount(:default, _params, _session, socket) do
     {:cont,
@@ -27,6 +27,7 @@ defmodule ItTakesAVillageWeb.LiveNav do
 
   defp nav_section_from_path(path) when is_binary(path) do
     cond do
+      String.contains?(path, "/finetune") -> :finetune
       String.contains?(path, "/shortlist") -> :shortlist
       String.contains?(path, "/rate") -> :rate
       String.contains?(path, "/family") -> :family

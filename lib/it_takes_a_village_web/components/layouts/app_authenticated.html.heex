@@ -98,6 +98,17 @@
           <.icon name="hero-list-bullet" class="size-5" />
           <span>Shortlist</span>
         </.link>
+        <.link
+          navigate={~p"/app/family/finetune"}
+          class={[
+            "flex items-center gap-3 px-4 py-3 rounded-lg transition",
+            nav_section == :finetune && "bg-secondary text-secondary-content",
+            nav_section != :finetune && "hover:bg-base-300"
+          ]}
+        >
+          <.icon name="hero-scale" class="size-5" />
+          <span>Fine-tune</span>
+        </.link>
       </nav>
 
       <%!-- Theme toggle --%>
