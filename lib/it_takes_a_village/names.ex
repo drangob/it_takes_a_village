@@ -50,15 +50,25 @@ defmodule ItTakesAVillage.Names do
     changeset = Name.changeset(%Name{}, attrs)
 
     if changeset.valid? do
-      normalized_name = Ecto.Changeset.get_field(changeset, :name)
-      gender = Ecto.Changeset.get_field(changeset, :gender)
+      # Insert first, fetch on conflict. Avoids TOCTOU race where a
+      # concurrent request inserts between a get_by check and our insert.
+      case Repo.insert(changeset) do
+        {:ok, name} ->
+          {:ok, name}
 
-      case Repo.get_by(Name, name: normalized_name, gender: gender) do
-        %Name{} = existing -> {:ok, existing}
-        nil -> Repo.insert(changeset)
+        {:error, %Ecto.Changeset{errors: [{:name, _} | _]}} ->
+          name =
+            Repo.get_by!(Name,
+              name: Ecto.Changeset.get_field(changeset, :name),
+              gender: Ecto.Changeset.get_field(changeset, :gender)
+            )
+
+          {:ok, name}
+
+        {:error, changeset} ->
+          {:error, changeset}
       end
     else
-      # Force the action so errors are visible
       {:error, %{changeset | action: :insert}}
     end
   end

@@ -48,7 +48,6 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     use_slider_ui? = false
 
     allowed = Families.allowed_genders(family)
-    default_gender = if :male in allowed, do: "male", else: "female"
 
     socket
     |> assign(family: family, membership: membership, skipped_ids: MapSet.new())
@@ -57,7 +56,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     |> assign(:is_parent?, membership.family_group.is_parent_group)
     |> assign(:allowed_genders, allowed)
     |> assign(:show_add_name?, false)
-    |> assign(:add_name_form, to_form(%{"name" => "", "gender" => default_gender}, as: :add_name))
+    |> assign(:add_name_form, blank_add_name_form(allowed))
     |> maybe_assign_back_button()
     |> maybe_assign_rating_state()
   end
@@ -174,7 +173,6 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
         </.button>
       </div>
 
-      <%!-- Gender badge --%>
       <div class="badge badge-outline mb-2">
         {gender_label(@current_name.gender)}
       </div>
@@ -265,7 +263,6 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
         </.button>
       </div>
 
-      <%!-- Gender badge --%>
       <div class="badge badge-outline mb-2">
         {gender_label(@current_name.gender)}
       </div>
@@ -458,16 +455,10 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   end
 
   def handle_event("open_add_name", _params, socket) do
-    allowed = socket.assigns.allowed_genders
-    default_gender = if :male in allowed, do: "male", else: "female"
-
     {:noreply,
      socket
      |> assign(:show_add_name?, true)
-     |> assign(
-       :add_name_form,
-       to_form(%{"name" => "", "gender" => default_gender}, as: :add_name)
-     )}
+     |> assign(:add_name_form, blank_add_name_form(socket.assigns.allowed_genders))}
   end
 
   def handle_event("close_add_name", _params, socket) do
@@ -497,10 +488,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
            socket
            |> assign(:show_add_name?, false)
            |> assign(:current_name, name)
-           |> assign(
-             :total_names,
-             Names.count_names_by_genders(Families.allowed_genders(socket.assigns.family))
-           )
+           |> update(:total_names, &((&1 || 0) + 1))
            |> put_flash(:info, "\"#{name.name}\" added! Rate it now.")}
         end
 
@@ -597,6 +585,11 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
       </:actions>
     </.modal>
     """
+  end
+
+  defp blank_add_name_form(allowed_genders) do
+    default = if :male in allowed_genders, do: "male", else: "female"
+    to_form(%{"name" => "", "gender" => default}, as: :add_name)
   end
 
   defp gender_label(:male), do: "👦 Boy"
