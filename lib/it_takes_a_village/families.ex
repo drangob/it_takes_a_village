@@ -116,6 +116,28 @@ defmodule ItTakesAVillage.Families do
   end
 
   @doc """
+  Updates the baby gender for a family.
+
+  Pass nil to clear the gender lock.
+  """
+  def update_baby_gender(family, gender) when gender in [:male, :female, nil] do
+    family
+    |> Family.baby_gender_changeset(%{baby_gender: gender})
+    |> Repo.update()
+  end
+
+  @doc """
+  Returns the list of allowed name genders for a family based on its baby_gender setting.
+
+  - nil (unknown) -> all genders
+  - :male -> [:male, :neutral]
+  - :female -> [:female, :neutral]
+  """
+  def allowed_genders(%Family{baby_gender: nil}), do: [:male, :female, :neutral]
+  def allowed_genders(%Family{baby_gender: :male}), do: [:male, :neutral]
+  def allowed_genders(%Family{baby_gender: :female}), do: [:female, :neutral]
+
+  @doc """
   Creates a new group within a family.
   """
   def create_group(family, attrs) do

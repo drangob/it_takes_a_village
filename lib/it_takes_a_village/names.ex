@@ -69,4 +69,13 @@ defmodule ItTakesAVillage.Names do
   def count_names do
     Repo.aggregate(Name, :count)
   end
+
+  @doc """
+  Returns the count of names matching the given genders.
+  """
+  def count_names_by_genders(genders) when is_list(genders) do
+    Name
+    |> where([n], n.gender in ^genders)
+    |> Repo.aggregate(:count)
+  end
 end
