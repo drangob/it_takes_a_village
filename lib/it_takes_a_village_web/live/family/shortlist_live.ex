@@ -128,21 +128,16 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   def handle_event("toggle_finetune", %{"name-id" => name_id}, socket) do
     %{family: family, membership: membership, finetune_pool_ids: pool_ids} = socket.assigns
 
-    if MapSet.member?(pool_ids, name_id) do
-      Finetuning.remove_from_pool(family.id, name_id)
+    new_pool_ids =
+      if MapSet.member?(pool_ids, name_id) do
+        Finetuning.remove_from_pool(family.id, name_id)
+        MapSet.delete(pool_ids, name_id)
+      else
+        Finetuning.add_to_pool(family.id, name_id, membership.id)
+        MapSet.put(pool_ids, name_id)
+      end
 
-      {:noreply,
-       socket
-       |> assign(:finetune_pool_ids, MapSet.delete(pool_ids, name_id))
-       |> load_shortlist()}
-    else
-      Finetuning.add_to_pool(family.id, name_id, membership.id)
-
-      {:noreply,
-       socket
-       |> assign(:finetune_pool_ids, MapSet.put(pool_ids, name_id))
-       |> load_shortlist()}
-    end
+    {:noreply, assign(socket, :finetune_pool_ids, new_pool_ids)}
   end
 
   def handle_event("close_name_modal", _params, socket) do
@@ -501,22 +496,25 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
         </div>
       </button>
 
-      <button
+      <div
         :if={@is_parent?}
-        type="button"
-        phx-click="toggle_finetune"
-        phx-value-name-id={@row.name.id}
-        class={[
-          "btn btn-circle btn-sm btn-ghost flex-none",
-          if(@in_finetune_pool?, do: "text-warning", else: "text-base-content/30")
-        ]}
-        title={if @in_finetune_pool?, do: "Remove from fine-tuning", else: "Add to fine-tuning"}
+        id={"finetune-star-#{@row.name.id}"}
+        phx-update="ignore"
+        x-data={"{ inPool: #{@in_finetune_pool?} }"}
       >
-        <.icon
-          name={if @in_finetune_pool?, do: "hero-star-solid", else: "hero-star"}
-          class="size-5"
-        />
-      </button>
+        <button
+          type="button"
+          phx-click="toggle_finetune"
+          phx-value-name-id={@row.name.id}
+          x-on:click="inPool = !inPool"
+          class="btn btn-circle btn-sm btn-ghost flex-none"
+          x-bind:class="inPool ? 'text-warning' : 'text-base-content/30'"
+          x-bind:title="inPool ? 'Remove from fine-tuning' : 'Add to fine-tuning'"
+        >
+          <span x-show="inPool"><.icon name="hero-star-solid" class="size-5" /></span>
+          <span x-show="!inPool" x-cloak><.icon name="hero-star" class="size-5" /></span>
+        </button>
+      </div>
     </div>
     """
   end
