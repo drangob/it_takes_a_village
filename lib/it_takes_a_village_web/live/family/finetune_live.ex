@@ -137,16 +137,18 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
               pool_names={@pool_names}
               parent_stats={@parent_stats}
             />
-          <% @session != nil -> %>
-            <.matchup_view session={@session} />
-          <% true -> %>
-            <.session_start_view
+          <% @view_mode == :pool -> %>
+            <.pool_management_view
               pool_names={@pool_names}
               family={@family}
               is_parent?={@is_parent?}
               search_results={@search_results}
               search_query={@search_query}
             />
+          <% @session != nil -> %>
+            <.matchup_view session={@session} />
+          <% true -> %>
+            <.ready_to_rate_view pool_names={@pool_names} />
         <% end %>
       </div>
     </.page>
@@ -187,7 +189,37 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     """
   end
 
-  # --- Session start / pool management ---
+  # --- Ready to rate (default landing) ---
+
+  attr :pool_names, :list, required: true
+
+  defp ready_to_rate_view(assigns) do
+    ~H"""
+    <div class="flex flex-col items-center justify-center min-h-[50vh] gap-6">
+      <div class="text-center">
+        <p class="text-base-content/60 mb-2">{length(@pool_names)} names in pool</p>
+      </div>
+      <.button
+        :if={length(@pool_names) >= 2}
+        type="button"
+        phx-click="start_round"
+        variant="secondary"
+        size="lg"
+        class="px-8"
+      >
+        <.icon name="hero-play" class="size-6" /> Start Round
+      </.button>
+      <p :if={length(@pool_names) < 2} class="text-warning text-sm">
+        Add at least 2 names to start comparing.
+      </p>
+      <.button type="button" phx-click="set_view_mode" phx-value-mode="pool" variant="ghost" size="sm">
+        <.icon name="hero-cog-6-tooth" class="size-4" /> Manage pool
+      </.button>
+    </div>
+    """
+  end
+
+  # --- Pool management ---
 
   attr :pool_names, :list, required: true
   attr :family, :any, required: true
@@ -195,7 +227,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :search_results, :list, default: nil
   attr :search_query, :string, default: ""
 
-  defp session_start_view(assigns) do
+  defp pool_management_view(assigns) do
     ~H"""
     <.card>
       <div class="flex items-center justify-between mb-4">
@@ -203,18 +235,15 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           Pool ({length(@pool_names)} names)
         </h2>
         <.button
-          :if={length(@pool_names) >= 2}
           type="button"
-          phx-click="start_round"
-          variant="secondary"
+          phx-click="set_view_mode"
+          phx-value-mode="rate"
+          variant="ghost"
+          size="sm"
         >
-          <.icon name="hero-play" class="size-5" /> Start Round
+          <.icon name="hero-arrow-left" class="size-4" /> Back
         </.button>
       </div>
-
-      <p :if={length(@pool_names) < 2} class="text-warning text-sm mb-4">
-        Add at least 2 names to start comparing.
-      </p>
 
       <div class="space-y-2">
         <div

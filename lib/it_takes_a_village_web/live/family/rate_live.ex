@@ -337,14 +337,20 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
         <% end %>
       </p>
       <div class="card-actions mt-4 flex-col items-stretch gap-2">
+        <.link
+          :if={@is_parent?}
+          navigate={~p"/app/families/#{@family.id}/finetune"}
+          class="btn btn-secondary btn-lg"
+        >
+          <.icon name="hero-scale" class="size-5" /> Fine-tune your top picks
+        </.link>
         <.button
           :if={@is_parent?}
           type="button"
           phx-click="open_add_name"
-          variant="secondary"
-          size="lg"
+          variant="ghost"
         >
-          <.icon name="hero-plus" class="size-5" /> Add a name
+          <.icon name="hero-plus" class="size-4" /> Add a name
         </.button>
         <div class="flex gap-2 justify-center">
           <.link navigate={~p"/app/families/#{@family.id}"} class="btn btn-ghost">
