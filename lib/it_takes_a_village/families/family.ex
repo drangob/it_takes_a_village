@@ -7,7 +7,7 @@ defmodule ItTakesAVillage.Families.Family do
 
   schema "families" do
     field :name, :string
-    field :baby_gender, Ecto.Enum, values: [:male, :female, :neutral]
+    field :baby_gender, Ecto.Enum, values: [:male, :female]
 
     belongs_to :created_by, ItTakesAVillage.Accounts.User
     has_many :groups, ItTakesAVillage.Families.FamilyGroup
