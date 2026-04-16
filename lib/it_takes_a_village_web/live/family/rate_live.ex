@@ -47,13 +47,17 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     # Feature flag: set to true to use old slider UI, false for new thumb buttons
     use_slider_ui? = false
 
+    allowed = Families.allowed_genders(family)
+    default_gender = if :male in allowed, do: "male", else: "female"
+
     socket
     |> assign(family: family, membership: membership, skipped_ids: MapSet.new())
     |> assign(:loading_name?, not connected?(socket))
     |> assign(:use_slider_ui?, use_slider_ui?)
     |> assign(:is_parent?, membership.family_group.is_parent_group)
+    |> assign(:allowed_genders, allowed)
     |> assign(:show_add_name?, false)
-    |> assign(:add_name_form, to_form(%{"name" => "", "gender" => "male"}, as: :add_name))
+    |> assign(:add_name_form, to_form(%{"name" => "", "gender" => default_gender}, as: :add_name))
     |> maybe_assign_back_button()
     |> maybe_assign_rating_state()
   end
@@ -136,6 +140,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     <.add_name_modal
       :if={@show_add_name?}
       form={@add_name_form}
+      allowed_genders={@allowed_genders}
     />
     """
   end
@@ -453,10 +458,13 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   end
 
   def handle_event("open_add_name", _params, socket) do
+    allowed = socket.assigns.allowed_genders
+    default_gender = if :male in allowed, do: "male", else: "female"
+
     {:noreply,
      socket
      |> assign(:show_add_name?, true)
-     |> assign(:add_name_form, to_form(%{"name" => "", "gender" => "male"}, as: :add_name))}
+     |> assign(:add_name_form, to_form(%{"name" => "", "gender" => default_gender}, as: :add_name))}
   end
 
   def handle_event("close_add_name", _params, socket) do
@@ -519,8 +527,15 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   end
 
   attr :form, :any, required: true
+  attr :allowed_genders, :list, required: true
 
   defp add_name_modal(assigns) do
+    gender_options =
+      [{"Boy", "male"}, {"Girl", "female"}, {"Neutral", "neutral"}]
+      |> Enum.filter(fn {_label, value} -> String.to_existing_atom(value) in assigns.allowed_genders end)
+
+    assigns = assign(assigns, :gender_options, gender_options)
+
     ~H"""
     <.modal id="add-name-modal" title="Add a name" on_cancel="close_add_name">
       <.form for={@form} id="add-name-form" phx-change="validate_add_name" phx-submit="add_name">
@@ -538,13 +553,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
           <label class="label mb-1 text-sm font-medium">Gender</label>
           <div class="flex gap-2">
             <label
-              :for={
-                {label, value} <- [
-                  {"Boy", "male"},
-                  {"Girl", "female"},
-                  {"Neutral", "neutral"}
-                ]
-              }
+              :for={{label, value} <- @gender_options}
               class={[
                 "flex-1 btn btn-sm",
                 if(to_string(@form[:gender].value) == value,
