@@ -17,7 +17,7 @@ defmodule ItTakesAVillage.Names.Name do
     name
     |> cast(attrs, [:name, :gender])
     |> validate_required([:name, :gender])
-    |> normalize_name()
+    |> normalise_name()
     |> validate_length(:name, min: 2, max: 50)
     |> validate_format(:name, ~r/\A[a-zA-Z\-']+\z/,
       message: "can only contain letters, hyphens, and apostrophes"
@@ -25,19 +25,23 @@ defmodule ItTakesAVillage.Names.Name do
     |> unique_constraint([:name, :gender])
   end
 
-  defp normalize_name(changeset) do
+  defp normalise_name(changeset) do
     case get_change(changeset, :name) do
       nil ->
         changeset
 
       name ->
-        normalized =
+        normalised =
           name
           |> String.trim()
-          |> String.downcase()
-          |> String.capitalize()
+          |> String.split(~r/[-']/, include_captures: true)
+          |> Enum.map(fn
+            sep when sep in ["-", "'"] -> sep
+            part -> String.capitalize(part)
+          end)
+          |> Enum.join()
 
-        put_change(changeset, :name, normalized)
+        put_change(changeset, :name, normalised)
     end
   end
 end
