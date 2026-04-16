@@ -704,7 +704,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
 
   @impl true
   def handle_info({:finetune_pool_changed, _name_id, _action}, socket) do
-    {:noreply, reload_pool(socket)}
+    {:noreply, reload_pool(socket, keep_search: true)}
   end
 
   def handle_info(:finetune_comparison_recorded, socket) do
