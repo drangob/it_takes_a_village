@@ -154,7 +154,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     <.confirm_modal
       :if={@confirm_remove_name}
       title="Remove from pool"
-      message={"Remove \"#{@confirm_remove_name.name}\" from fine-tuning? It won't appear in rankings or future rounds. Comparison history is kept — you can re-add it later."}
+      message={"Remove \"#{@confirm_remove_name.name}\" from fine-tuning? It will be hidden from rankings but its history is saved if you re-add it."}
       on_confirm="confirm_remove"
       on_cancel="cancel_remove"
       confirm_variant="error"
