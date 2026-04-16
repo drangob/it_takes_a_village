@@ -49,17 +49,17 @@ defmodule ItTakesAVillage.Names do
   def find_or_create_name(attrs) do
     changeset = Name.changeset(%Name{}, attrs)
 
-    case Repo.insert(changeset, on_conflict: :nothing) do
-      {:ok, %Name{id: nil}} ->
-        # on_conflict: :nothing returns a struct with nil id when the row already existed
-        name = Repo.get_by!(Name, name: Ecto.Changeset.get_field(changeset, :name), gender: Ecto.Changeset.get_field(changeset, :gender))
-        {:ok, name}
+    if changeset.valid? do
+      normalized_name = Ecto.Changeset.get_field(changeset, :name)
+      gender = Ecto.Changeset.get_field(changeset, :gender)
 
-      {:ok, name} ->
-        {:ok, name}
-
-      {:error, changeset} ->
-        {:error, changeset}
+      case Repo.get_by(Name, name: normalized_name, gender: gender) do
+        %Name{} = existing -> {:ok, existing}
+        nil -> Repo.insert(changeset)
+      end
+    else
+      # Force the action so errors are visible
+      {:error, %{changeset | action: :insert}}
     end
   end
 
