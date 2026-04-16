@@ -240,6 +240,70 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       ratings = ItTakesAVillage.Families.list_membership_ratings(membership)
       assert ratings == []
     end
+
+    test "parent can open add-name modal and add a new name", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      _name = name_fixture(%{name: "Existing"})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      # Parent should see the add name button
+      assert has_element?(view, "button", "Add name")
+
+      # Open the modal
+      view |> element("button", "Add name") |> render_click()
+      assert has_element?(view, "#add-name-form")
+
+      # Submit a new name
+      view
+      |> form("#add-name-form", %{add_name: %{name: "percy", gender: "male"}})
+      |> render_submit()
+
+      # Should show the new name as current card (normalized to "Percy")
+      assert has_element?(view, "h1", "Percy")
+    end
+
+    test "add-name modal shows on completion card for parents", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      # No names - shows completion
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      assert has_element?(view, "h2", "All done!")
+      assert has_element?(view, "button", "Add a name")
+    end
+
+    test "add-name handles duplicate name gracefully", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      _name = name_fixture(%{name: "Percy", gender: :male})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      # Rate the existing name first
+      view |> element("button[phx-value-rating='love']") |> render_click()
+
+      # Now open add-name from the completion card and try to add "Percy" again
+      view |> element("button", "Add a name") |> render_click()
+
+      view
+      |> form("#add-name-form", %{add_name: %{name: "percy", gender: "male"}})
+      |> render_submit()
+
+      # Should flash about already rated
+      assert render(view) =~ "already rated"
+    end
   end
 
   describe "RatingHistoryLive" do
