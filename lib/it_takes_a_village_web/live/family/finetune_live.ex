@@ -56,7 +56,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   defp maybe_assign_back_button(socket), do: socket
 
   defp load_stats(socket) do
-    %{membership: membership, pool_name_ids: pool_name_ids} = socket.assigns
+    %{membership: membership, pool_name_ids: pool_name_ids, family: family} = socket.assigns
 
     stats =
       if pool_name_ids != [] do
@@ -65,7 +65,16 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
         %{}
       end
 
-    assign(socket, :stats, stats)
+    parent_stats =
+      if pool_name_ids != [] do
+        Finetuning.compute_parent_stats(family.id, pool_name_ids)
+      else
+        []
+      end
+
+    socket
+    |> assign(:stats, stats)
+    |> assign(:parent_stats, parent_stats)
   end
 
   @impl true
@@ -95,6 +104,16 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                 >
                   Results
                 </.button>
+                <.button
+                  :if={length(@parent_stats) > 1}
+                  type="button"
+                  phx-click="set_view_mode"
+                  phx-value-mode="together"
+                  variant={if @view_mode == :together, do: "secondary", else: "ghost"}
+                  size="sm"
+                >
+                  Together
+                </.button>
               </div>
             <% end %>
           </:actions>
@@ -109,6 +128,11 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
               stats={@stats}
               family_id={@family.id}
               is_parent?={@is_parent?}
+            />
+          <% @view_mode == :together -> %>
+            <.together_view
+              pool_names={@pool_names}
+              parent_stats={@parent_stats}
             />
           <% @session != nil -> %>
             <.matchup_view session={@session} />
@@ -432,6 +456,110 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   defp trend_label(:rising), do: "Rising"
   defp trend_label(:falling), do: "Falling"
   defp trend_label(_), do: ""
+
+  # --- Combined parent view ---
+
+  attr :pool_names, :list, required: true
+  attr :parent_stats, :list, required: true
+
+  defp together_view(assigns) do
+    combined =
+      assigns.pool_names
+      |> Enum.map(fn entry ->
+        parent_elos =
+          assigns.parent_stats
+          |> Enum.map(fn ps ->
+            stat = Map.get(ps.stats, entry.name_id, @default_stat)
+            %{user: ps.user, elo: stat.elo, comparisons: stat.comparisons}
+          end)
+
+        elos = Enum.map(parent_elos, & &1.elo)
+
+        {avg_elo, agreement} =
+          if length(elos) >= 2 do
+            avg = Enum.sum(elos) / length(elos)
+            max_pool_range = 600.0
+            elo_diff = Enum.max(elos) - Enum.min(elos)
+            agr = max(0.0, 1.0 - elo_diff / max_pool_range)
+            {avg, agr}
+          else
+            {Enum.at(elos, 0, 1500.0), 1.0}
+          end
+
+        %{
+          name: entry.name,
+          name_id: entry.name_id,
+          parent_elos: parent_elos,
+          avg_elo: avg_elo,
+          agreement: agreement
+        }
+      end)
+      |> Enum.sort_by(&(&1.avg_elo * &1.agreement), :desc)
+      |> Enum.with_index(1)
+
+    assigns = assign(assigns, :combined, combined)
+
+    ~H"""
+    <.card>
+      <h2 class="card-title mb-4">Together</h2>
+
+      <div class="space-y-3">
+        <div
+          :for={{entry, rank} <- @combined}
+          class="p-4 rounded-lg bg-base-300/50"
+        >
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="badge badge-neutral font-mono tabular-nums">
+                {"#" <> to_string(rank)}
+              </div>
+              <div>
+                <span class="font-semibold">{entry.name.name}</span>
+                <span class="badge badge-outline badge-sm ml-2">
+                  {gender_label(entry.name.gender)}
+                </span>
+              </div>
+            </div>
+
+            <span class={["badge badge-sm", agreement_class(entry.agreement)]}>
+              {agreement_label(entry.agreement)}
+            </span>
+          </div>
+
+          <div class="mt-2 flex flex-wrap items-center gap-3 text-sm ml-10">
+            <span
+              :for={pe <- entry.parent_elos}
+              class="flex items-center gap-1"
+            >
+              <span class="text-base-content/60">
+                {pe.user.name || pe.user.email |> String.split("@") |> hd()}:
+              </span>
+              <span class="font-mono tabular-nums badge badge-sm badge-secondary">
+                {round(pe.elo)}
+              </span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </.card>
+
+    <div class="text-center mt-4">
+      <.button type="button" phx-click="set_view_mode" phx-value-mode="rate" variant="ghost">
+        <.icon name="hero-arrow-left" class="size-4" /> Back to rating
+      </.button>
+    </div>
+    """
+  end
+
+  defp agreement_class(agreement) when agreement > 0.85, do: "badge-success"
+  defp agreement_class(agreement) when agreement > 0.7, do: "badge-info"
+  defp agreement_class(agreement) when agreement > 0.5, do: "badge-warning"
+  defp agreement_class(_), do: "badge-error"
+
+  defp agreement_label(agreement) when agreement > 0.85, do: "Very High"
+  defp agreement_label(agreement) when agreement > 0.7, do: "High"
+  defp agreement_label(agreement) when agreement > 0.5, do: "Medium"
+  defp agreement_label(_), do: "Low"
 
   # --- Events ---
 
