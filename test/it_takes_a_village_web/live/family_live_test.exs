@@ -664,7 +664,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert has_element?(view, "h2", "Start Fine-Tuning")
     end
 
-    test "shows ready-to-rate view after adding names", %{conn: conn} do
+    test "auto-starts round when pool has 2+ names", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
       membership = ItTakesAVillage.Families.get_user_membership(user, family)
@@ -679,8 +679,9 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> log_in_user(user)
         |> live(~p"/app/families/#{family.id}/finetune")
 
-      assert has_element?(view, "button", "Start Round")
-      assert has_element?(view, "button", "Manage pool")
+      # Should auto-start and show matchup UI
+      assert render(view) =~ "vs"
+      assert render(view) =~ "Round 1"
     end
 
     test "can complete a round of H2H comparisons", %{conn: conn} do
@@ -698,20 +699,14 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> log_in_user(user)
         |> live(~p"/app/families/#{family.id}/finetune")
 
-      # Start round
-      view |> element("button", "Start Round") |> render_click()
-
-      # Should show matchup UI with "vs"
-      assert render(view) =~ "vs"
-      assert render(view) =~ "Round 1"
-
-      # Pick a winner by name ID
+      # Should auto-start - pick a winner
       view
       |> element("button[phx-value-winner-id='#{name_a.id}']")
       |> render_click()
 
-      # Round should be complete (only 1 pair for 2 names)
+      # Round complete, next round auto-starts
       assert render(view) =~ "Round 1 complete"
+      assert render(view) =~ "Round 2"
     end
   end
 end
