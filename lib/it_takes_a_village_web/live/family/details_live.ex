@@ -652,10 +652,12 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
   defp confirm_title("delete_family"), do: "Delete Family"
 
   defp confirm_message("set_gender", %{"gender" => "male"}),
-    do: "Set baby's gender to Boy? Girl-only names will be hidden from the rating pool and shortlist. Existing ratings are preserved and will reappear if you change this later."
+    do:
+      "Set baby's gender to Boy? Girl-only names will be hidden from the rating pool and shortlist. Existing ratings are preserved and will reappear if you change this later."
 
   defp confirm_message("set_gender", %{"gender" => "female"}),
-    do: "Set baby's gender to Girl? Boy-only names will be hidden from the rating pool and shortlist. Existing ratings are preserved and will reappear if you change this later."
+    do:
+      "Set baby's gender to Girl? Boy-only names will be hidden from the rating pool and shortlist. Existing ratings are preserved and will reappear if you change this later."
 
   defp confirm_message("delete_group", _ctx),
     do: "Delete this group? All members will be removed."

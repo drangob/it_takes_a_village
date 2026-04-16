@@ -464,7 +464,10 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     {:noreply,
      socket
      |> assign(:show_add_name?, true)
-     |> assign(:add_name_form, to_form(%{"name" => "", "gender" => default_gender}, as: :add_name))}
+     |> assign(
+       :add_name_form,
+       to_form(%{"name" => "", "gender" => default_gender}, as: :add_name)
+     )}
   end
 
   def handle_event("close_add_name", _params, socket) do
@@ -475,7 +478,11 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     {:noreply, assign(socket, :add_name_form, to_form(params, as: :add_name))}
   end
 
-  def handle_event("add_name", %{"add_name" => %{"name" => name_str, "gender" => gender_str}}, socket) do
+  def handle_event(
+        "add_name",
+        %{"add_name" => %{"name" => name_str, "gender" => gender_str}},
+        socket
+      ) do
     %{membership: membership} = socket.assigns
 
     case Names.find_or_create_name(%{name: name_str, gender: gender_str}) do
@@ -490,7 +497,10 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
            socket
            |> assign(:show_add_name?, false)
            |> assign(:current_name, name)
-           |> assign(:total_names, Names.count_names_by_genders(Families.allowed_genders(socket.assigns.family)))
+           |> assign(
+             :total_names,
+             Names.count_names_by_genders(Families.allowed_genders(socket.assigns.family))
+           )
            |> put_flash(:info, "\"#{name.name}\" added! Rate it now.")}
         end
 
@@ -532,7 +542,9 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
   defp add_name_modal(assigns) do
     gender_options =
       [{"Boy", "male"}, {"Girl", "female"}, {"Neutral", "neutral"}]
-      |> Enum.filter(fn {_label, value} -> String.to_existing_atom(value) in assigns.allowed_genders end)
+      |> Enum.filter(fn {_label, value} ->
+        String.to_existing_atom(value) in assigns.allowed_genders
+      end)
 
     assigns = assign(assigns, :gender_options, gender_options)
 
