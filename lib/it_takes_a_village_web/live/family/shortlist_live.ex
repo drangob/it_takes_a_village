@@ -558,7 +558,6 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           type="button"
           phx-click="toggle_finetune"
           phx-value-name-id={@row.name.id}
-          x-on:click="inPool = !inPool"
           class="btn btn-circle btn-sm btn-ghost flex-none"
           x-bind:class="inPool ? 'text-warning' : 'text-base-content/30'"
           x-bind:title="inPool ? 'Remove from fine-tuning' : 'Add to fine-tuning'"
