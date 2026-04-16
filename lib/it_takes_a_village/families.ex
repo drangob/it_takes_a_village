@@ -567,14 +567,17 @@ defmodule ItTakesAVillage.Families do
   def get_next_unrated_name(membership, family, excluded_ids \\ MapSet.new())
 
   def get_next_unrated_name(%FamilyMembership{} = membership, family, excluded_ids) do
+    genders = allowed_genders(family)
+
     if membership.family_group.is_parent_group do
-      get_next_unrated_name_for_parent(membership, family.id, excluded_ids)
+      get_next_unrated_name_for_parent(membership, family.id, excluded_ids, genders)
     else
       get_next_unrated_name_for_group(
         membership,
         family,
         membership.family_group.score_threshold,
-        excluded_ids
+        excluded_ids,
+        genders
       )
     end
   end
@@ -584,7 +587,7 @@ defmodule ItTakesAVillage.Families do
     get_next_unrated_name(membership, family, excluded_ids)
   end
 
-  defp get_next_unrated_name_for_parent(membership, family_id, excluded_ids) do
+  defp get_next_unrated_name_for_parent(membership, family_id, excluded_ids, genders) do
     rated_name_ids =
       FamilyNameRating
       |> where([r], r.family_membership_id == ^membership.id)
@@ -608,6 +611,7 @@ defmodule ItTakesAVillage.Families do
 
     # First try: names rated by other parents but not by current user
     case Name
+         |> where([n], n.gender in ^genders)
          |> where([n], n.id in subquery(other_parent_rated_name_ids))
          |> where([n], n.id not in subquery(rated_name_ids))
          |> where([n], n.id not in ^excluded_list)
@@ -617,6 +621,7 @@ defmodule ItTakesAVillage.Families do
       nil ->
         # Fallback: any unrated name
         Name
+        |> where([n], n.gender in ^genders)
         |> where([n], n.id not in subquery(rated_name_ids))
         |> where([n], n.id not in ^excluded_list)
         |> order_by([n], fragment("md5(?::text || ?)", n.id, ^order_seed))
@@ -628,7 +633,7 @@ defmodule ItTakesAVillage.Families do
     end
   end
 
-  defp get_next_unrated_name_for_group(membership, family, threshold, excluded_ids) do
+  defp get_next_unrated_name_for_group(membership, family, threshold, excluded_ids, genders) do
     rated_name_ids =
       FamilyNameRating
       |> where([r], r.family_membership_id == ^membership.id)
@@ -660,6 +665,7 @@ defmodule ItTakesAVillage.Families do
     order_seed = get_name_queue_order_seed(membership)
 
     Name
+    |> where([n], n.gender in ^genders)
     |> where([n], n.id in subquery(name_ids_above_threshold))
     |> where([n], n.id not in subquery(rated_name_ids))
     |> where([n], n.id not in ^excluded_list)
@@ -697,6 +703,8 @@ defmodule ItTakesAVillage.Families do
   - `:viewer_score` (integer | nil)
   """
   def list_shortlist_names(%FamilyMembership{} = membership, family, opts \\ []) do
+    opts = Keyword.put_new(opts, :allowed_genders, allowed_genders(family))
+
     family.id
     |> ShortlistQuery.build(membership.id, opts)
     |> Repo.all()

@@ -81,7 +81,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     %{family: family, membership: membership, skipped_ids: skipped_ids} = socket.assigns
 
     assign(socket,
-      total_names: Names.count_names(),
+      total_names: Names.count_names_by_genders(Families.allowed_genders(family)),
       rated_count: Families.count_rated_names(membership),
       current_name: Families.get_next_unrated_name(membership, family, skipped_ids),
       score: @default_score
@@ -482,7 +482,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
            socket
            |> assign(:show_add_name?, false)
            |> assign(:current_name, name)
-           |> assign(:total_names, Names.count_names())
+           |> assign(:total_names, Names.count_names_by_genders(Families.allowed_genders(socket.assigns.family)))
            |> put_flash(:info, "\"#{name.name}\" added! Rate it now.")}
         end
 
