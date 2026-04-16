@@ -257,17 +257,9 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       </span>
     </div>
 
-    <%!-- Desktop: side by side --%>
-    <div class="hidden md:grid md:grid-cols-[1fr_auto_1fr] gap-6 items-center">
+    <div id="matchup-cards" class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 md:gap-6 items-center">
       <.matchup_card name={@name_a.name} gender={@name_a.gender} name_id={@name_a.id} />
-      <div class="text-2xl font-bold text-base-content/30">vs</div>
-      <.matchup_card name={@name_b.name} gender={@name_b.gender} name_id={@name_b.id} />
-    </div>
-
-    <%!-- Mobile: stacked --%>
-    <div class="md:hidden space-y-4">
-      <.matchup_card name={@name_a.name} gender={@name_a.gender} name_id={@name_a.id} />
-      <div class="text-center text-xl font-bold text-base-content/30">vs</div>
+      <div class="text-center text-xl md:text-2xl font-bold text-base-content/30">vs</div>
       <.matchup_card name={@name_b.name} gender={@name_b.gender} name_id={@name_b.id} />
     </div>
 
