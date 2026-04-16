@@ -85,6 +85,63 @@ defmodule ItTakesAVillage.Families.FamilyTest do
     end
   end
 
+  describe "baby gender / gender lock" do
+    test "update_baby_gender/2 sets and clears baby gender" do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      assert family.baby_gender == nil
+
+      {:ok, updated} = Families.update_baby_gender(family, :male)
+      assert updated.baby_gender == :male
+
+      {:ok, cleared} = Families.update_baby_gender(updated, nil)
+      assert cleared.baby_gender == nil
+    end
+
+    test "allowed_genders/1 returns correct genders" do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      assert Families.allowed_genders(family) == [:male, :female, :neutral]
+
+      {:ok, boy_family} = Families.update_baby_gender(family, :male)
+      assert Families.allowed_genders(boy_family) == [:male, :neutral]
+
+      {:ok, girl_family} = Families.update_baby_gender(boy_family, :female)
+      assert Families.allowed_genders(girl_family) == [:female, :neutral]
+    end
+
+    test "get_next_unrated_name respects gender lock" do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = Families.get_user_membership(user, family)
+
+      _boy_name = name_fixture(%{name: "Oliver", gender: :male})
+      _girl_name = name_fixture(%{name: "Olivia", gender: :female})
+      _neutral_name = name_fixture(%{name: "River", gender: :neutral})
+
+      # Lock to boy - should only get male and neutral names
+      {:ok, boy_family} = Families.update_baby_gender(family, :male)
+
+      # Rate all available names, tracking what genders we see
+      seen_genders = get_all_unrated_genders(membership, boy_family)
+      assert :female not in seen_genders
+      assert :male in seen_genders or :neutral in seen_genders
+    end
+  end
+
+  defp get_all_unrated_genders(membership, family) do
+    Stream.unfold(nil, fn _ ->
+      case Families.get_next_unrated_name(membership, family) do
+        nil -> nil
+        name -> {name.gender, nil}
+      end
+    end)
+    |> Enum.take(10)
+    |> Enum.uniq()
+  end
+
   describe "delete_family/2" do
     test "deletes family when user is sole parent member" do
       owner = user_fixture()

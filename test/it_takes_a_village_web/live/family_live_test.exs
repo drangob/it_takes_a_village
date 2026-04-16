@@ -105,6 +105,21 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert has_element?(view, "button", "Add Group")
     end
 
+    test "shows gender lock card for parents", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}")
+
+      assert has_element?(view, "h2", "Baby's Gender")
+      assert has_element?(view, "button", "Boy")
+      assert has_element?(view, "button", "Girl")
+      assert has_element?(view, "button", "Not set")
+    end
+
     test "redirects non-members to onboarding", %{conn: conn} do
       owner = user_fixture()
       family = family_fixture(owner)
