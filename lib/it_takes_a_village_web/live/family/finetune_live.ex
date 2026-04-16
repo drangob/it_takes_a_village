@@ -465,6 +465,20 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :parent_stats, :list, required: true
 
   defp together_view(assigns) do
+    # Collect all parent Elo values to compute normalization bounds
+    all_elos =
+      for ps <- assigns.parent_stats,
+          {_name_id, stat} <- ps.stats,
+          do: stat.elo
+
+    {global_min, global_max} =
+      case all_elos do
+        [] -> {1500.0, 1500.0}
+        elos -> {Enum.min(elos), Enum.max(elos)}
+      end
+
+    elo_range = max(global_max - global_min, 1.0)
+
     combined =
       assigns.pool_names
       |> Enum.map(fn entry ->
@@ -472,31 +486,34 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           assigns.parent_stats
           |> Enum.map(fn ps ->
             stat = Map.get(ps.stats, entry.name_id, @default_stat)
-            %{user: ps.user, elo: stat.elo, comparisons: stat.comparisons}
+            # Normalize to 0-1 within the global Elo range
+            normalized = (stat.elo - global_min) / elo_range
+            %{user: ps.user, elo: stat.elo, normalized: normalized, comparisons: stat.comparisons}
           end)
 
-        elos = Enum.map(parent_elos, & &1.elo)
+        normalized_values = Enum.map(parent_elos, & &1.normalized)
 
-        {avg_elo, agreement} =
-          if length(elos) >= 2 do
-            avg = Enum.sum(elos) / length(elos)
-            max_pool_range = 600.0
-            elo_diff = Enum.max(elos) - Enum.min(elos)
-            agr = max(0.0, 1.0 - elo_diff / max_pool_range)
-            {avg, agr}
-          else
-            {Enum.at(elos, 0, 1500.0), 1.0}
+        # Geometric mean of normalized Elo scores.
+        # Requires both parents to rank a name well — a low score from
+        # either parent drags the combined score down hard.
+        combined_score = geometric_mean(normalized_values)
+
+        # Agreement: how close the parents' normalized scores are (for display)
+        agreement =
+          case normalized_values do
+            [a, b] -> 1.0 - abs(a - b)
+            _ -> 1.0
           end
 
         %{
           name: entry.name,
           name_id: entry.name_id,
           parent_elos: parent_elos,
-          avg_elo: avg_elo,
+          combined_score: combined_score,
           agreement: agreement
         }
       end)
-      |> Enum.sort_by(&{&1.avg_elo, &1.agreement}, :desc)
+      |> Enum.sort_by(& &1.combined_score, :desc)
       |> Enum.with_index(1)
 
     assigns = assign(assigns, :combined, combined)
@@ -562,6 +579,17 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   defp agreement_label(agreement) when agreement > 0.7, do: "High"
   defp agreement_label(agreement) when agreement > 0.5, do: "Medium"
   defp agreement_label(_), do: "Low"
+
+  defp geometric_mean([]), do: 0.0
+  defp geometric_mean([single]), do: single
+
+  defp geometric_mean(values) do
+    # Clamp to small positive floor to avoid log(0)
+    clamped = Enum.map(values, &max(&1, 0.001))
+    n = length(clamped)
+    log_sum = Enum.reduce(clamped, 0.0, fn v, acc -> acc + :math.log(v) end)
+    :math.exp(log_sum / n)
+  end
 
   # --- Events ---
 
