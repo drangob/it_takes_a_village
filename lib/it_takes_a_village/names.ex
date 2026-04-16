@@ -88,4 +88,31 @@ defmodule ItTakesAVillage.Names do
     |> where([n], n.gender in ^genders)
     |> Repo.aggregate(:count)
   end
+
+  @doc """
+  Searches names by pattern, optionally filtering by allowed genders and
+  excluding specific name IDs. Returns up to `limit` results.
+  """
+  def search_names(query, opts \\ []) do
+    allowed_genders = Keyword.get(opts, :allowed_genders)
+    exclude_ids = Keyword.get(opts, :exclude_ids, [])
+    limit = Keyword.get(opts, :limit, 10)
+    pattern = "%" <> query <> "%"
+
+    q =
+      Name
+      |> where([n], ilike(n.name, ^pattern))
+      |> where([n], n.id not in ^exclude_ids)
+      |> limit(^limit)
+      |> order_by([n], asc: n.name)
+
+    q =
+      if allowed_genders do
+        where(q, [n], n.gender in ^allowed_genders)
+      else
+        q
+      end
+
+    Repo.all(q)
+  end
 end
