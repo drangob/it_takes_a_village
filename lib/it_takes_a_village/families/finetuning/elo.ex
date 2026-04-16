@@ -141,7 +141,7 @@ defmodule ItTakesAVillage.Families.Finetuning.Elo do
 
     {snapshots, _} =
       Enum.reduce(rounds, {%{}, Map.new(pool_name_ids, &{&1, @base_rating})}, fn round,
-                                                                                   {acc, ratings} ->
+                                                                                 {acc, ratings} ->
         round_comparisons = Enum.filter(relevant, &(&1.round == round))
 
         new_ratings =
