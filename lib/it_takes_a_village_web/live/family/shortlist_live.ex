@@ -2,6 +2,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   use ItTakesAVillageWeb, :live_view
 
   alias ItTakesAVillage.Families
+  alias ItTakesAVillage.Families.Finetuning
   alias ItTakesAVillageWeb.Utils
 
   @default_threshold_pct 70
@@ -53,6 +54,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> assign(:filters_open?, false)
     |> assign(:selected_name, nil)
     |> assign(:name_ratings, nil)
+    |> assign(:is_parent?, membership.family_group.is_parent_group)
+    |> assign(:finetune_pool_ids, Finetuning.pool_name_id_set(family.id))
     |> maybe_assign_back_button()
     |> assign_filters_form()
     |> load_shortlist()
@@ -120,6 +123,26 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
      |> start_async(:load_name_ratings, fn ->
        Families.get_name_ratings_by_groups(name_id, group_ids)
      end)}
+  end
+
+  def handle_event("toggle_finetune", %{"name-id" => name_id}, socket) do
+    %{family: family, membership: membership, finetune_pool_ids: pool_ids} = socket.assigns
+
+    if MapSet.member?(pool_ids, name_id) do
+      Finetuning.remove_from_pool(family.id, name_id)
+
+      {:noreply,
+       socket
+       |> assign(:finetune_pool_ids, MapSet.delete(pool_ids, name_id))
+       |> load_shortlist()}
+    else
+      Finetuning.add_to_pool(family.id, name_id, membership.id)
+
+      {:noreply,
+       socket
+       |> assign(:finetune_pool_ids, MapSet.put(pool_ids, name_id))
+       |> load_shortlist()}
+    end
   end
 
   def handle_event("close_name_modal", _params, socket) do
@@ -208,7 +231,15 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           subtitle={"Approved names for #{@family.name}, based on selected groups."}
         >
           <:actions>
-            <div class="text-xs opacity-60">{@rows_count} name(s)</div>
+            <div class="flex items-center gap-3">
+              <.link
+                navigate={~p"/app/families/#{@family.id}/finetune"}
+                class="btn btn-ghost btn-sm"
+              >
+                <.icon name="hero-scale" class="size-4" /> Fine-tune
+              </.link>
+              <div class="text-xs opacity-60">{@rows_count} name(s)</div>
+            </div>
           </:actions>
         </.page_header>
 
@@ -225,6 +256,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           rows={@streams.shortlist}
           rows_count={@rows_count}
           sort={@sort}
+          is_parent?={@is_parent?}
+          finetune_pool_ids={@finetune_pool_ids}
         />
       </div>
     </.page>
@@ -387,6 +420,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   attr :rows, :any, required: true
   attr :rows_count, :integer, required: true
   attr :sort, :atom, required: true
+  attr :is_parent?, :boolean, required: true
+  attr :finetune_pool_ids, :any, required: true
 
   defp shortlist_panel(assigns) do
     ~H"""
@@ -399,7 +434,12 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
       />
       <div id="shortlist" phx-update="stream" class="divide-y divide-base-300">
         <div :for={{dom_id, row} <- @rows} id={dom_id}>
-          <.shortlist_row row={row} sort={@sort} />
+          <.shortlist_row
+            row={row}
+            sort={@sort}
+            is_parent?={@is_parent?}
+            in_finetune_pool?={MapSet.member?(@finetune_pool_ids, row.name.id)}
+          />
         </div>
       </div>
     </.card>
@@ -408,6 +448,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
   attr :row, :any, required: true
   attr :sort, :atom, required: true
+  attr :is_parent?, :boolean, required: true
+  attr :in_finetune_pool?, :boolean, required: true
 
   defp shortlist_row(assigns) do
     ~H"""
@@ -442,16 +484,35 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           </div>
         </div>
 
-        <div class="flex-none w-full md:w-56">
-          <progress
-            class="progress progress-secondary w-full"
-            value={@row.avg_score}
-            max="10"
-          />
-          <div class="mt-2 text-xs opacity-60 flex items-center justify-between">
-            <span>0</span>
-            <span>10</span>
+        <div class="flex items-center gap-3 flex-none">
+          <div class="w-full md:w-56">
+            <progress
+              class="progress progress-secondary w-full"
+              value={@row.avg_score}
+              max="10"
+            />
+            <div class="mt-2 text-xs opacity-60 flex items-center justify-between">
+              <span>0</span>
+              <span>10</span>
+            </div>
           </div>
+
+          <button
+            :if={@is_parent?}
+            type="button"
+            phx-click="toggle_finetune"
+            phx-value-name-id={@row.name.id}
+            class={[
+              "btn btn-circle btn-sm btn-ghost",
+              if(@in_finetune_pool?, do: "text-warning", else: "text-base-content/30")
+            ]}
+            title={if @in_finetune_pool?, do: "Remove from fine-tuning", else: "Add to fine-tuning"}
+          >
+            <.icon
+              name={if @in_finetune_pool?, do: "hero-star-solid", else: "hero-star"}
+              class="size-5"
+            />
+          </button>
         </div>
       </div>
     </button>
