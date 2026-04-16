@@ -156,6 +156,26 @@ defmodule ItTakesAVillage.Families.Finetuning do
   end
 
   @doc """
+  Computes stats for all parent members in a family, for the combined view.
+  Returns a list of `%{user: user, membership_id: id, stats: stats_map}`.
+  """
+  def compute_parent_stats(family_id, pool_name_ids) do
+    parent_memberships =
+      ItTakesAVillage.Families.FamilyMembership
+      |> Ecto.Query.join(:inner, [m], g in ItTakesAVillage.Families.FamilyGroup,
+        on: m.family_group_id == g.id
+      )
+      |> Ecto.Query.where([m, g], g.family_id == ^family_id and g.is_parent_group == true)
+      |> Ecto.Query.preload(:user)
+      |> Repo.all()
+
+    Enum.map(parent_memberships, fn m ->
+      stats = compute_stats(m.id, pool_name_ids)
+      %{user: m.user, membership_id: m.id, stats: stats}
+    end)
+  end
+
+  @doc """
   Returns the set of pairs from the previous round (for repeat avoidance).
   """
   def previous_round_pairs(membership_id) do
