@@ -453,39 +453,41 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
   defp shortlist_row(assigns) do
     ~H"""
-    <button
-      type="button"
-      phx-click="show_name_details"
-      phx-value-name-id={@row.name.id}
-      phx-value-name={@row.name.name}
-      class="w-full text-left cursor-pointer hover:bg-base-300/60 active:bg-base-300 transition-colors rounded-lg p-4 my-2"
-    >
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <div :if={@sort == :avg_desc} class="badge badge-neutral font-mono tabular-nums">
-              {"#" <> to_string(@row.rank)}
+    <div class="flex items-center gap-2 my-2">
+      <button
+        type="button"
+        phx-click="show_name_details"
+        phx-value-name-id={@row.name.id}
+        phx-value-name={@row.name.name}
+        class="flex-1 min-w-0 text-left cursor-pointer hover:bg-base-300/60 active:bg-base-300 transition-colors rounded-lg p-4"
+      >
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <div :if={@sort == :avg_desc} class="badge badge-neutral font-mono tabular-nums">
+                {"#" <> to_string(@row.rank)}
+              </div>
+              <div class="text-lg font-semibold truncate">{@row.name.name}</div>
+              <span class="badge badge-outline">{gender_label(@row.name.gender)}</span>
             </div>
-            <div class="text-lg font-semibold truncate">{@row.name.name}</div>
-            <span class="badge badge-outline">{gender_label(@row.name.gender)}</span>
+
+            <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span class="badge badge-secondary font-mono tabular-nums">
+                {Utils.format_score(@row.avg_score)}/10
+              </span>
+              <span class="text-base-content/60">
+                {@row.ratings_count} rating(s)
+              </span>
+              <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
+                · You:
+                <span class="font-mono tabular-nums">
+                  {Utils.format_score(@row.viewer_score)}/10
+                </span>
+              </span>
+            </div>
           </div>
 
-          <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
-            <span class="badge badge-secondary font-mono tabular-nums">
-              {Utils.format_score(@row.avg_score)}/10
-            </span>
-            <span class="text-base-content/60">
-              {@row.ratings_count} rating(s)
-            </span>
-            <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
-              · You:
-              <span class="font-mono tabular-nums">{Utils.format_score(@row.viewer_score)}/10</span>
-            </span>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-3 flex-none">
-          <div class="w-full md:w-56">
+          <div class="flex-none w-full md:w-56">
             <progress
               class="progress progress-secondary w-full"
               value={@row.avg_score}
@@ -496,26 +498,26 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
               <span>10</span>
             </div>
           </div>
-
-          <button
-            :if={@is_parent?}
-            type="button"
-            phx-click="toggle_finetune"
-            phx-value-name-id={@row.name.id}
-            class={[
-              "btn btn-circle btn-sm btn-ghost",
-              if(@in_finetune_pool?, do: "text-warning", else: "text-base-content/30")
-            ]}
-            title={if @in_finetune_pool?, do: "Remove from fine-tuning", else: "Add to fine-tuning"}
-          >
-            <.icon
-              name={if @in_finetune_pool?, do: "hero-star-solid", else: "hero-star"}
-              class="size-5"
-            />
-          </button>
         </div>
-      </div>
-    </button>
+      </button>
+
+      <button
+        :if={@is_parent?}
+        type="button"
+        phx-click="toggle_finetune"
+        phx-value-name-id={@row.name.id}
+        class={[
+          "btn btn-circle btn-sm btn-ghost flex-none",
+          if(@in_finetune_pool?, do: "text-warning", else: "text-base-content/30")
+        ]}
+        title={if @in_finetune_pool?, do: "Remove from fine-tuning", else: "Add to fine-tuning"}
+      >
+        <.icon
+          name={if @in_finetune_pool?, do: "hero-star-solid", else: "hero-star"}
+          class="size-5"
+        />
+      </button>
+    </div>
     """
   end
 
