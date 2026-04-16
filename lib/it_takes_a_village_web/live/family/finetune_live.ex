@@ -1,0 +1,512 @@
+defmodule ItTakesAVillageWeb.Family.FinetuneLive do
+  use ItTakesAVillageWeb, :live_view
+
+  alias ItTakesAVillage.Families
+  alias ItTakesAVillage.Families.Finetuning
+
+  @impl true
+  def mount(%{"id" => family_id}, _session, socket) do
+    user = socket.assigns.current_user
+
+    membership =
+      with {:ok, _} <- Ecto.UUID.cast(family_id) do
+        Families.get_user_membership_by_family_id(user, family_id)
+      else
+        _ -> nil
+      end
+
+    {:ok, setup(socket, membership)}
+  end
+
+  defp setup(socket, nil) do
+    socket
+    |> put_flash(:error, "You are not a member of this family")
+    |> push_navigate(to: ~p"/app/family/rate")
+  end
+
+  defp setup(socket, membership) do
+    family =
+      membership.family_group.family
+      |> then(&Families.get_family_with_groups!(&1.id))
+
+    allowed_genders = Families.allowed_genders(family)
+    pool_names = Finetuning.list_pool_names(family.id, allowed_genders: allowed_genders)
+    pool_name_ids = Enum.map(pool_names, & &1.name_id)
+
+    socket
+    |> assign(:family, family)
+    |> assign(:membership, membership)
+    |> assign(:is_parent?, membership.family_group.is_parent_group)
+    |> assign(:allowed_genders, allowed_genders)
+    |> assign(:pool_names, pool_names)
+    |> assign(:pool_name_ids, pool_name_ids)
+    |> assign(:page_title, "Fine-tuning")
+    |> assign(:view_mode, :rate)
+    |> assign(:session, nil)
+    |> assign(:search_results, nil)
+    |> assign(:search_query, "")
+    |> maybe_assign_back_button()
+    |> load_stats()
+  end
+
+  defp maybe_assign_back_button(%{assigns: %{has_multiple_families?: true}} = socket) do
+    assign(socket, back_button: {"family picker", ~p"/app/family/rate"})
+  end
+
+  defp maybe_assign_back_button(socket), do: socket
+
+  defp load_stats(socket) do
+    %{membership: membership, pool_name_ids: pool_name_ids} = socket.assigns
+
+    stats =
+      if pool_name_ids != [] do
+        Finetuning.compute_stats(membership.id, pool_name_ids)
+      else
+        %{}
+      end
+
+    assign(socket, :stats, stats)
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <.page max_width={:four_xl}>
+      <div class="space-y-6">
+        <.page_header title="Fine-tuning" subtitle={"Head-to-head comparisons for #{@family.name}"}>
+          <:actions>
+            <%= if @pool_names != [] do %>
+              <div class="flex gap-1">
+                <.button
+                  type="button"
+                  phx-click="set_view_mode"
+                  phx-value-mode="rate"
+                  variant={if @view_mode == :rate, do: "secondary", else: "ghost"}
+                  size="sm"
+                >
+                  Rate
+                </.button>
+                <.button
+                  type="button"
+                  phx-click="set_view_mode"
+                  phx-value-mode="results"
+                  variant={if @view_mode == :results, do: "secondary", else: "ghost"}
+                  size="sm"
+                >
+                  Results
+                </.button>
+              </div>
+            <% end %>
+          </:actions>
+        </.page_header>
+
+        <%= cond do %>
+          <% @pool_names == [] -> %>
+            <.empty_pool_state family={@family} />
+          <% @view_mode == :results -> %>
+            <.results_view
+              pool_names={@pool_names}
+              stats={@stats}
+              family_id={@family.id}
+              is_parent?={@is_parent?}
+            />
+          <% @session != nil -> %>
+            <.matchup_view session={@session} />
+          <% true -> %>
+            <.session_start_view
+              pool_names={@pool_names}
+              family={@family}
+              is_parent?={@is_parent?}
+              search_results={@search_results}
+              search_query={@search_query}
+            />
+        <% end %>
+      </div>
+    </.page>
+    """
+  end
+
+  # --- Empty pool state ---
+
+  attr :family, :any, required: true
+
+  defp empty_pool_state(assigns) do
+    ~H"""
+    <.card body_class="items-center text-center py-12">
+      <.icon name="hero-scale" class="size-16 text-base-content/30" />
+      <h2 class="mt-4 text-2xl font-bold">Start Fine-Tuning</h2>
+      <p class="mt-2 text-base-content/70 max-w-md">
+        Add your favourite names to compare them head-to-head and discover your true ranking.
+      </p>
+      <div class="mt-6">
+        <.link
+          navigate={~p"/app/families/#{@family.id}/shortlist"}
+          class="btn btn-secondary"
+        >
+          <.icon name="hero-star" class="size-5" /> Browse shortlist
+        </.link>
+      </div>
+    </.card>
+    """
+  end
+
+  # --- Session start / pool management ---
+
+  attr :pool_names, :list, required: true
+  attr :family, :any, required: true
+  attr :is_parent?, :boolean, required: true
+  attr :search_results, :list, default: nil
+  attr :search_query, :string, default: ""
+
+  defp session_start_view(assigns) do
+    ~H"""
+    <.card>
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="card-title">
+          Pool ({length(@pool_names)} names)
+        </h2>
+        <.button
+          :if={length(@pool_names) >= 2}
+          type="button"
+          phx-click="start_round"
+          variant="secondary"
+        >
+          <.icon name="hero-play" class="size-5" /> Start Round
+        </.button>
+      </div>
+
+      <p :if={length(@pool_names) < 2} class="text-warning text-sm mb-4">
+        Add at least 2 names to start comparing.
+      </p>
+
+      <div class="space-y-2">
+        <div
+          :for={entry <- @pool_names}
+          class="flex items-center justify-between p-3 rounded-lg bg-base-300/50"
+        >
+          <div>
+            <span class="font-medium">{entry.name.name}</span>
+            <span class="badge badge-outline badge-sm ml-2">{gender_label(entry.name.gender)}</span>
+          </div>
+          <.button
+            :if={@is_parent?}
+            type="button"
+            phx-click="remove_from_pool"
+            phx-value-name-id={entry.name_id}
+            variant="ghost"
+            size="sm"
+            class="text-error"
+          >
+            <.icon name="hero-x-mark" class="size-4" />
+          </.button>
+        </div>
+      </div>
+
+      <div :if={@is_parent?} class="mt-6 pt-4 border-t border-base-300">
+        <.form for={%{}} id="pool-search-form" phx-change="search_names" class="flex gap-2">
+          <.input
+            name="q"
+            value={@search_query}
+            type="search"
+            placeholder="Search names to add..."
+            phx-debounce="250"
+            class="input input-bordered flex-1"
+          />
+        </.form>
+
+        <div :if={@search_results != nil and @search_results != []} class="mt-2 space-y-1">
+          <button
+            :for={name <- @search_results}
+            type="button"
+            phx-click="add_to_pool"
+            phx-value-name-id={name.id}
+            class="w-full text-left p-2 rounded-lg hover:bg-base-200 transition-colors flex items-center justify-between"
+          >
+            <div>
+              <span>{name.name}</span>
+              <span class="badge badge-outline badge-sm ml-2">{gender_label(name.gender)}</span>
+            </div>
+            <.icon name="hero-plus" class="size-4 text-secondary" />
+          </button>
+        </div>
+
+        <p
+          :if={@search_results != nil and @search_results == [] and @search_query != ""}
+          class="mt-2 text-sm text-base-content/60"
+        >
+          No names found matching "{@search_query}".
+        </p>
+      </div>
+    </.card>
+    """
+  end
+
+  # --- Active matchup ---
+
+  attr :session, :map, required: true
+
+  defp matchup_view(assigns) do
+    {name_a, name_b} = Enum.at(assigns.session.pairs, assigns.session.current_index)
+    assigns = assign(assigns, name_a: name_a, name_b: name_b)
+
+    ~H"""
+    <div class="text-center mb-4">
+      <span class="text-sm text-base-content/60">
+        Round {@session.round}
+        · Matchup {@session.current_index + 1} of {length(@session.pairs)}
+      </span>
+    </div>
+
+    <%!-- Desktop: side by side --%>
+    <div class="hidden md:grid md:grid-cols-[1fr_auto_1fr] gap-6 items-center">
+      <.matchup_card name={@name_a.name} gender={@name_a.gender} name_id={@name_a.id} />
+      <div class="text-2xl font-bold text-base-content/30">vs</div>
+      <.matchup_card name={@name_b.name} gender={@name_b.gender} name_id={@name_b.id} />
+    </div>
+
+    <%!-- Mobile: stacked --%>
+    <div class="md:hidden space-y-4">
+      <.matchup_card name={@name_a.name} gender={@name_a.gender} name_id={@name_a.id} />
+      <div class="text-center text-xl font-bold text-base-content/30">vs</div>
+      <.matchup_card name={@name_b.name} gender={@name_b.gender} name_id={@name_b.id} />
+    </div>
+
+    <div class="text-center mt-6">
+      <.button type="button" phx-click="draw" variant="ghost" size="sm">
+        Too close to call
+      </.button>
+    </div>
+    """
+  end
+
+  attr :name, :string, required: true
+  attr :gender, :atom, required: true
+  attr :name_id, :string, required: true
+
+  defp matchup_card(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click="pick_winner"
+      phx-value-winner-id={@name_id}
+      class={[
+        "w-full p-8 rounded-2xl border-2 border-base-300",
+        "bg-base-200 shadow-lg cursor-pointer",
+        "hover:border-secondary hover:shadow-xl hover:scale-[1.02]",
+        "active:scale-[0.98]",
+        "transition-all duration-150"
+      ]}
+    >
+      <div class="badge badge-outline mb-3">{gender_label(@gender)}</div>
+      <h2 class="text-4xl font-bold tracking-tight">{@name}</h2>
+    </button>
+    """
+  end
+
+  # --- Results view (Phase 4 placeholder with basic ranking) ---
+
+  attr :pool_names, :list, required: true
+  attr :stats, :map, required: true
+  attr :family_id, :string, required: true
+  attr :is_parent?, :boolean, required: true
+
+  defp results_view(assigns) do
+    # Build ranked list sorted by Elo
+    ranked =
+      assigns.pool_names
+      |> Enum.map(fn entry ->
+        stat = Map.get(assigns.stats, entry.name_id, %{elo: 1500.0, wins: 0, losses: 0, draws: 0, comparisons: 0, win_rate: 0.0})
+        Map.merge(stat, %{name: entry.name, name_id: entry.name_id})
+      end)
+      |> Enum.sort_by(& &1.elo, :desc)
+      |> Enum.with_index(1)
+
+    assigns = assign(assigns, :ranked, ranked)
+
+    ~H"""
+    <.card>
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="card-title">Rankings</h2>
+        <div class="text-xs opacity-60">{length(@pool_names)} name(s)</div>
+      </div>
+
+      <div :if={@ranked == []} class="text-center py-8 text-base-content/60">
+        No comparisons yet. Start a round to build rankings.
+      </div>
+
+      <div class="space-y-2">
+        <div
+          :for={{entry, rank} <- @ranked}
+          class="flex items-center justify-between p-4 rounded-lg bg-base-300/50"
+        >
+          <div class="flex items-center gap-3">
+            <div class="badge badge-neutral font-mono tabular-nums">
+              {"#" <> to_string(rank)}
+            </div>
+            <div>
+              <span class="font-semibold">{entry.name.name}</span>
+              <span class="badge badge-outline badge-sm ml-2">
+                {gender_label(entry.name.gender)}
+              </span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-4 text-sm">
+            <div class="font-mono tabular-nums">
+              <span class="text-success">{entry.wins}W</span>
+              <span class="text-base-content/40"> - </span>
+              <span class="text-error">{entry.losses}L</span>
+              <%= if entry.draws > 0 do %>
+                <span class="text-base-content/40"> - </span>
+                <span class="text-base-content/60">{entry.draws}D</span>
+              <% end %>
+            </div>
+            <div class="badge badge-secondary font-mono tabular-nums">
+              {round(entry.elo)}
+            </div>
+          </div>
+        </div>
+      </div>
+    </.card>
+
+    <div class="text-center mt-4">
+      <.button type="button" phx-click="set_view_mode" phx-value-mode="rate" variant="ghost">
+        <.icon name="hero-arrow-left" class="size-4" /> Back to rating
+      </.button>
+    </div>
+    """
+  end
+
+  # --- Events ---
+
+  @impl true
+  def handle_event("set_view_mode", %{"mode" => mode}, socket) do
+    mode = String.to_existing_atom(mode)
+    {:noreply, assign(socket, :view_mode, mode)}
+  end
+
+  def handle_event("start_round", _params, socket) do
+    %{membership: membership, pool_name_ids: pool_name_ids} = socket.assigns
+
+    round = Finetuning.current_round(membership.id) + 1
+    elo_ratings = Finetuning.compute_elo(membership.id, pool_name_ids)
+    previous_pairs = Finetuning.previous_round_pairs(membership.id)
+
+    pairs =
+      Finetuning.generate_round_pairs(pool_name_ids, elo_ratings,
+        previous_pairs: previous_pairs
+      )
+
+    # Preload name structs for display
+    name_map =
+      socket.assigns.pool_names
+      |> Enum.map(fn entry -> {entry.name_id, entry.name} end)
+      |> Map.new()
+
+    pairs_with_names =
+      Enum.map(pairs, fn {a_id, b_id} ->
+        {Map.fetch!(name_map, a_id), Map.fetch!(name_map, b_id)}
+      end)
+
+    session = %{
+      round: round,
+      pairs: pairs_with_names,
+      current_index: 0,
+      raw_pairs: pairs
+    }
+
+    {:noreply, assign(socket, :session, session)}
+  end
+
+  def handle_event("pick_winner", %{"winner-id" => winner_id}, socket) do
+    record_and_advance(socket, winner_id)
+  end
+
+  def handle_event("draw", _params, socket) do
+    record_and_advance(socket, nil)
+  end
+
+  def handle_event("search_names", %{"q" => query}, socket) do
+    query = String.trim(query)
+
+    if query == "" do
+      {:noreply, assign(socket, search_results: nil, search_query: "")}
+    else
+      results =
+        ItTakesAVillage.Names.search_names(query,
+          allowed_genders: socket.assigns.allowed_genders,
+          exclude_ids: socket.assigns.pool_name_ids,
+          limit: 10
+        )
+
+      {:noreply, assign(socket, search_results: results, search_query: query)}
+    end
+  end
+
+  def handle_event("add_to_pool", %{"name-id" => name_id}, socket) do
+    %{family: family, membership: membership} = socket.assigns
+
+    case Finetuning.add_to_pool(family.id, name_id, membership.id) do
+      {:ok, _} ->
+        {:noreply, reload_pool(socket) |> put_flash(:info, "Added to fine-tuning pool!")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Already in pool or could not add.")}
+    end
+  end
+
+  def handle_event("remove_from_pool", %{"name-id" => name_id}, socket) do
+    case Finetuning.remove_from_pool(socket.assigns.family.id, name_id) do
+      {:ok, _} ->
+        {:noreply, reload_pool(socket) |> put_flash(:info, "Removed from pool.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not remove.")}
+    end
+  end
+
+  # --- Helpers ---
+
+  defp record_and_advance(socket, winner_id) do
+    %{session: session, membership: membership} = socket.assigns
+    {raw_a, raw_b} = Enum.at(session.raw_pairs, session.current_index)
+
+    Finetuning.record_comparison(membership.id, %{
+      name_a_id: raw_a,
+      name_b_id: raw_b,
+      winner_name_id: winner_id,
+      round: session.round
+    })
+
+    next_index = session.current_index + 1
+
+    if next_index >= length(session.pairs) do
+      # Round complete
+      {:noreply,
+       socket
+       |> assign(:session, nil)
+       |> load_stats()
+       |> put_flash(:info, "Round #{session.round} complete!")}
+    else
+      {:noreply, assign(socket, :session, %{session | current_index: next_index})}
+    end
+  end
+
+  defp reload_pool(socket) do
+    %{family: family, allowed_genders: allowed_genders} = socket.assigns
+    pool_names = Finetuning.list_pool_names(family.id, allowed_genders: allowed_genders)
+    pool_name_ids = Enum.map(pool_names, & &1.name_id)
+
+    socket
+    |> assign(:pool_names, pool_names)
+    |> assign(:pool_name_ids, pool_name_ids)
+    |> assign(:search_results, nil)
+    |> assign(:search_query, "")
+    |> load_stats()
+  end
+
+  defp gender_label(:male), do: "Boy"
+  defp gender_label(:female), do: "Girl"
+  defp gender_label(:neutral), do: "Neutral"
+  defp gender_label(_), do: "Unknown"
+end
