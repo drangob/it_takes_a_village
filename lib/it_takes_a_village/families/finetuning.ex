@@ -106,6 +106,24 @@ defmodule ItTakesAVillage.Families.Finetuning do
     |> MapSet.new()
   end
 
+  @doc """
+  Checks if a name has any comparisons in a family (across all members).
+  """
+  def name_has_comparisons?(family_id, name_id) do
+    membership_ids =
+      ItTakesAVillage.Families.FamilyMembership
+      |> Ecto.Query.join(:inner, [m], g in ItTakesAVillage.Families.FamilyGroup,
+        on: m.family_group_id == g.id
+      )
+      |> Ecto.Query.where([m, g], g.family_id == ^family_id)
+      |> Ecto.Query.select([m], m.id)
+
+    FinetuneComparison
+    |> where([c], c.family_membership_id in subquery(membership_ids))
+    |> where([c], c.name_a_id == ^name_id or c.name_b_id == ^name_id)
+    |> Repo.exists?()
+  end
+
   # --- Comparisons ---
 
   @doc """
