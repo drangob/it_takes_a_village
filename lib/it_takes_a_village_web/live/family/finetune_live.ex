@@ -496,7 +496,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           agreement: agreement
         }
       end)
-      |> Enum.sort_by(&(&1.avg_elo * &1.agreement), :desc)
+      |> Enum.sort_by(&{&1.avg_elo, &1.agreement}, :desc)
       |> Enum.with_index(1)
 
     assigns = assign(assigns, :combined, combined)
