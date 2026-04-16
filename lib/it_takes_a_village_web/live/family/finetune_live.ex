@@ -252,12 +252,14 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     ~H"""
     <div class="text-center mb-4">
       <span class="text-sm text-base-content/60">
-        Round {@session.round}
-        · Matchup {@session.current_index + 1} of {length(@session.pairs)}
+        Round {@session.round} · Matchup {@session.current_index + 1} of {length(@session.pairs)}
       </span>
     </div>
 
-    <div id="matchup-cards" class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 md:gap-6 items-center">
+    <div
+      id="matchup-cards"
+      class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 md:gap-6 items-center"
+    >
       <.matchup_card name={@name_a.name} gender={@name_a.gender} name_id={@name_a.id} />
       <div class="text-center text-xl md:text-2xl font-bold text-base-content/30">vs</div>
       <.matchup_card name={@name_b.name} gender={@name_b.gender} name_id={@name_b.id} />
@@ -307,7 +309,16 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     ranked =
       assigns.pool_names
       |> Enum.map(fn entry ->
-        stat = Map.get(assigns.stats, entry.name_id, %{elo: 1500.0, wins: 0, losses: 0, draws: 0, comparisons: 0, win_rate: 0.0})
+        stat =
+          Map.get(assigns.stats, entry.name_id, %{
+            elo: 1500.0,
+            wins: 0,
+            losses: 0,
+            draws: 0,
+            comparisons: 0,
+            win_rate: 0.0
+          })
+
         Map.merge(stat, %{name: entry.name, name_id: entry.name_id})
       end)
       |> Enum.sort_by(& &1.elo, :desc)
@@ -385,9 +396,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     previous_pairs = Finetuning.previous_round_pairs(membership.id)
 
     pairs =
-      Finetuning.generate_round_pairs(pool_name_ids, elo_ratings,
-        previous_pairs: previous_pairs
-      )
+      Finetuning.generate_round_pairs(pool_name_ids, elo_ratings, previous_pairs: previous_pairs)
 
     # Preload name structs for display
     name_map =

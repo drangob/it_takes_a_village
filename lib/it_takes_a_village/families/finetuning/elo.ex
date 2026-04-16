@@ -54,7 +54,7 @@ defmodule ItTakesAVillage.Families.Finetuning.Elo do
       end
 
     new_rating_a = rating_a + @k_factor * (actual_a - expected_a)
-    new_rating_b = rating_b + @k_factor * ((1.0 - actual_a) - (1.0 - expected_a))
+    new_rating_b = rating_b + @k_factor * (1.0 - actual_a - (1.0 - expected_a))
 
     ratings
     |> Map.put(a_id, new_rating_a)
