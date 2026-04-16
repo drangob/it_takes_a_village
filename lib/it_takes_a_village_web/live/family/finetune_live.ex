@@ -502,7 +502,14 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
             stat = Map.get(ps.stats, entry.name_id, @default_stat)
             {parent_min, parent_range} = Map.get(parent_bounds, ps.membership_id, {1500.0, 1.0})
             normalized = (stat.elo - parent_min) / parent_range
-            %{user: ps.user, elo: stat.elo, normalized: normalized, comparisons: stat.comparisons}
+
+            %{
+              user: ps.user,
+              elo: stat.elo,
+              normalized: normalized,
+              win_rate: stat.win_rate,
+              comparisons: stat.comparisons
+            }
           end)
 
         normalized_values = Enum.map(parent_elos, & &1.normalized)
@@ -585,7 +592,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                       {pe.user.name || pe.user.email |> String.split("@") |> hd()}
                     </span>
                     <span class="font-mono tabular-nums badge badge-sm badge-secondary">
-                      {round(pe.normalized * 100)}%
+                      {round(pe.win_rate * 100)}%
                     </span>
                   </div>
                 </div>
