@@ -229,14 +229,14 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       </div>
 
       <div :if={@is_parent?} class="mt-6 pt-4 border-t border-base-300">
-        <.form for={%{}} id="pool-search-form" phx-change="search_names" class="flex gap-2">
+        <.form for={%{}} id="pool-search-form" phx-change="search_names">
           <.input
             name="q"
             value={@search_query}
             type="search"
             placeholder="Search names to add..."
             phx-debounce="250"
-            class="input input-bordered flex-1"
+            class="input input-bordered w-full"
           />
         </.form>
 
@@ -683,7 +683,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
 
     case Finetuning.add_to_pool(family.id, name_id, membership.id) do
       {:ok, _} ->
-        {:noreply, reload_pool(socket) |> put_flash(:info, "Added to fine-tuning pool!")}
+        {:noreply, reload_pool(socket, keep_search: true)}
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Already in pool or could not add.")}
@@ -738,17 +738,38 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     end
   end
 
-  defp reload_pool(socket) do
+  defp reload_pool(socket, opts \\ []) do
     %{family: family, allowed_genders: allowed_genders} = socket.assigns
     pool_names = Finetuning.list_pool_names(family.id, allowed_genders: allowed_genders)
     pool_name_ids = Enum.map(pool_names, & &1.name_id)
 
-    socket
-    |> assign(:pool_names, pool_names)
-    |> assign(:pool_name_ids, pool_name_ids)
-    |> assign(:search_results, nil)
-    |> assign(:search_query, "")
-    |> load_stats()
+    socket =
+      socket
+      |> assign(:pool_names, pool_names)
+      |> assign(:pool_name_ids, pool_name_ids)
+      |> load_stats()
+
+    if Keyword.get(opts, :keep_search, false) do
+      # Re-run search to remove the just-added name from results
+      query = socket.assigns.search_query
+
+      if query != "" do
+        results =
+          ItTakesAVillage.Names.search_names(query,
+            allowed_genders: allowed_genders,
+            exclude_ids: pool_name_ids,
+            limit: 10
+          )
+
+        assign(socket, :search_results, results)
+      else
+        socket
+      end
+    else
+      socket
+      |> assign(:search_results, nil)
+      |> assign(:search_query, "")
+    end
   end
 
   defp gender_label(:male), do: "Boy"
