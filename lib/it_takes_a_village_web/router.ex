@@ -76,6 +76,7 @@ defmodule ItTakesAVillageWeb.Router do
       live "/families/:id/rate", Family.RateLive, :index
       live "/families/:id/rate/history", Family.RatingHistoryLive, :index
       live "/families/:id/shortlist", Family.ShortlistLive, :index
+      live "/families/:id/finetune", Family.FinetuneLive, :index
     end
   end
 
