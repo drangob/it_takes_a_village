@@ -451,8 +451,8 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   defp stability_label(:volatile), do: "Volatile"
   defp stability_label(_), do: "New"
 
-  defp trend_icon(:rising), do: "^"
-  defp trend_icon(:falling), do: "v"
+  defp trend_icon(:rising), do: "\u2191"
+  defp trend_icon(:falling), do: "\u2193"
   defp trend_icon(_), do: ""
 
   defp trend_label(:rising), do: "Rising"
