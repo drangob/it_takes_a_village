@@ -47,6 +47,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     |> assign(:session, nil)
     |> assign(:search_results, nil)
     |> assign(:search_query, "")
+    |> assign(:confirm_remove_name, nil)
     |> maybe_assign_back_button()
     |> load_stats()
   end
@@ -149,6 +150,16 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
         <% end %>
       </div>
     </.page>
+
+    <.confirm_modal
+      :if={@confirm_remove_name}
+      title="Remove from pool"
+      message={"Remove \"#{@confirm_remove_name.name}\" from fine-tuning? This name has comparison data that will be excluded from rankings."}
+      on_confirm="confirm_remove"
+      on_cancel="cancel_remove"
+      confirm_variant="error"
+      confirm_text="Remove"
+    />
     """
   end
 
@@ -691,9 +702,37 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   end
 
   def handle_event("remove_from_pool", %{"name-id" => name_id}, socket) do
+    family_id = socket.assigns.family.id
+
+    if Finetuning.name_has_comparisons?(family_id, name_id) do
+      # Find the name for the confirm message
+      entry = Enum.find(socket.assigns.pool_names, &(&1.name_id == name_id))
+      name_label = if entry, do: entry.name.name, else: "this name"
+      {:noreply, assign(socket, :confirm_remove_name, %{id: name_id, name: name_label})}
+    else
+      do_remove_from_pool(socket, name_id)
+    end
+  end
+
+  def handle_event("confirm_remove", _params, socket) do
+    case socket.assigns.confirm_remove_name do
+      %{id: name_id} ->
+        socket = assign(socket, :confirm_remove_name, nil)
+        do_remove_from_pool(socket, name_id)
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("cancel_remove", _params, socket) do
+    {:noreply, assign(socket, :confirm_remove_name, nil)}
+  end
+
+  defp do_remove_from_pool(socket, name_id) do
     case Finetuning.remove_from_pool(socket.assigns.family.id, name_id) do
       {:ok, _} ->
-        {:noreply, reload_pool(socket) |> put_flash(:info, "Removed from pool.")}
+        {:noreply, reload_pool(socket, keep_search: true)}
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Could not remove.")}
@@ -738,7 +777,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     end
   end
 
-  defp reload_pool(socket, opts \\ []) do
+  defp reload_pool(socket, opts) do
     %{family: family, allowed_genders: allowed_genders} = socket.assigns
     pool_names = Finetuning.list_pool_names(family.id, allowed_genders: allowed_genders)
     pool_name_ids = Enum.map(pool_names, & &1.name_id)
