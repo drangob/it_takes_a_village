@@ -2,6 +2,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   use ItTakesAVillageWeb, :live_view
 
   alias ItTakesAVillage.Families
+  alias ItTakesAVillage.Families.Finetuning
   alias ItTakesAVillageWeb.Utils
 
   @default_threshold_pct 70
@@ -34,6 +35,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     # Subscribe to family updates for real-time shortlist updates
     if connected?(socket) do
       Families.subscribe_to_family(family)
+      Finetuning.subscribe(family.id)
     end
 
     selected_group_ids = MapSet.new(Enum.map(family.groups, & &1.id))
@@ -53,6 +55,9 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> assign(:filters_open?, false)
     |> assign(:selected_name, nil)
     |> assign(:name_ratings, nil)
+    |> assign(:is_parent?, membership.family_group.is_parent_group)
+    |> assign(:finetune_pool_ids, Finetuning.pool_name_id_set(family.id))
+    |> assign(:confirm_remove_finetune, nil)
     |> maybe_assign_back_button()
     |> assign_filters_form()
     |> load_shortlist()
@@ -122,6 +127,38 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
      end)}
   end
 
+  def handle_event("toggle_finetune", %{"name-id" => name_id}, socket) do
+    %{family: family, membership: membership, finetune_pool_ids: pool_ids} = socket.assigns
+
+    if MapSet.member?(pool_ids, name_id) do
+      if Finetuning.name_has_comparisons?(family.id, name_id) do
+        {:noreply, assign(socket, :confirm_remove_finetune, name_id)}
+      else
+        Finetuning.remove_from_pool(family.id, name_id)
+        {:noreply, assign(socket, :finetune_pool_ids, MapSet.delete(pool_ids, name_id))}
+      end
+    else
+      Finetuning.add_to_pool(family.id, name_id, membership.id)
+      {:noreply, assign(socket, :finetune_pool_ids, MapSet.put(pool_ids, name_id))}
+    end
+  end
+
+  def handle_event("confirm_remove_finetune", _params, socket) do
+    name_id = socket.assigns.confirm_remove_finetune
+    pool_ids = socket.assigns.finetune_pool_ids
+
+    Finetuning.remove_from_pool(socket.assigns.family.id, name_id)
+
+    {:noreply,
+     socket
+     |> assign(:finetune_pool_ids, MapSet.delete(pool_ids, name_id))
+     |> assign(:confirm_remove_finetune, nil)}
+  end
+
+  def handle_event("cancel_remove_finetune", _params, socket) do
+    {:noreply, assign(socket, :confirm_remove_finetune, nil)}
+  end
+
   def handle_event("close_name_modal", _params, socket) do
     {:noreply, assign(socket, selected_name: nil, name_ratings: nil)}
   end
@@ -140,6 +177,29 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   @impl true
   def handle_info({:rating_updated, _name_id}, socket) do
     {:noreply, load_shortlist(socket)}
+  end
+
+  # Handle PubSub broadcast when fine-tuning pool changes
+  def handle_info({:finetune_pool_changed, name_id, action}, socket) do
+    pool_ids = socket.assigns.finetune_pool_ids
+
+    new_pool_ids =
+      case action do
+        :added -> MapSet.put(pool_ids, name_id)
+        :removed -> MapSet.delete(pool_ids, name_id)
+      end
+
+    in_pool = action == :added
+
+    {:noreply,
+     socket
+     |> assign(:finetune_pool_ids, new_pool_ids)
+     |> push_event("toggle-finetune-star", %{name_id: name_id, in_pool: in_pool})}
+  end
+
+  def handle_info(:finetune_comparison_recorded, socket) do
+    # Shortlist doesn't need to react to comparison changes
+    {:noreply, socket}
   end
 
   @impl true
@@ -208,7 +268,15 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           subtitle={"Approved names for #{@family.name}, based on selected groups."}
         >
           <:actions>
-            <div class="text-xs opacity-60">{@rows_count} name(s)</div>
+            <div class="flex items-center gap-3">
+              <.link
+                navigate={~p"/app/families/#{@family.id}/finetune"}
+                class="btn btn-ghost btn-sm"
+              >
+                <.icon name="hero-scale" class="size-4" /> Fine-tune
+              </.link>
+              <div class="text-xs opacity-60">{@rows_count} name(s)</div>
+            </div>
           </:actions>
         </.page_header>
 
@@ -225,6 +293,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
           rows={@streams.shortlist}
           rows_count={@rows_count}
           sort={@sort}
+          is_parent?={@is_parent?}
+          finetune_pool_ids={@finetune_pool_ids}
         />
       </div>
     </.page>
@@ -233,6 +303,16 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
       :if={@selected_name}
       name={@selected_name.name}
       ratings={@name_ratings}
+    />
+
+    <.confirm_modal
+      :if={@confirm_remove_finetune}
+      title="Remove from fine-tuning"
+      message="Remove this name from fine-tuning? It will be hidden from rankings but its history is saved if you re-add it."
+      on_confirm="confirm_remove_finetune"
+      on_cancel="cancel_remove_finetune"
+      confirm_variant="error"
+      confirm_text="Remove"
     />
     """
   end
@@ -387,6 +467,8 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   attr :rows, :any, required: true
   attr :rows_count, :integer, required: true
   attr :sort, :atom, required: true
+  attr :is_parent?, :boolean, required: true
+  attr :finetune_pool_ids, :any, required: true
 
   defp shortlist_panel(assigns) do
     ~H"""
@@ -399,7 +481,12 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
       />
       <div id="shortlist" phx-update="stream" class="divide-y divide-base-300">
         <div :for={{dom_id, row} <- @rows} id={dom_id}>
-          <.shortlist_row row={row} sort={@sort} />
+          <.shortlist_row
+            row={row}
+            sort={@sort}
+            is_parent?={@is_parent?}
+            in_finetune_pool?={MapSet.member?(@finetune_pool_ids, row.name.id)}
+          />
         </div>
       </div>
     </.card>
@@ -408,53 +495,78 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
 
   attr :row, :any, required: true
   attr :sort, :atom, required: true
+  attr :is_parent?, :boolean, required: true
+  attr :in_finetune_pool?, :boolean, required: true
 
   defp shortlist_row(assigns) do
     ~H"""
-    <button
-      type="button"
-      phx-click="show_name_details"
-      phx-value-name-id={@row.name.id}
-      phx-value-name={@row.name.name}
-      class="w-full text-left cursor-pointer hover:bg-base-300/60 active:bg-base-300 transition-colors rounded-lg p-4 my-2"
-    >
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <div :if={@sort == :avg_desc} class="badge badge-neutral font-mono tabular-nums">
-              {"#" <> to_string(@row.rank)}
+    <div class="flex items-center gap-2 my-2">
+      <button
+        type="button"
+        phx-click="show_name_details"
+        phx-value-name-id={@row.name.id}
+        phx-value-name={@row.name.name}
+        class="flex-1 min-w-0 text-left cursor-pointer hover:bg-base-300/60 active:bg-base-300 transition-colors rounded-lg p-4"
+      >
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <div :if={@sort == :avg_desc} class="badge badge-neutral font-mono tabular-nums">
+                {"#" <> to_string(@row.rank)}
+              </div>
+              <div class="text-lg font-semibold truncate">{@row.name.name}</div>
+              <span class="badge badge-outline">{gender_label(@row.name.gender)}</span>
             </div>
-            <div class="text-lg font-semibold truncate">{@row.name.name}</div>
-            <span class="badge badge-outline">{gender_label(@row.name.gender)}</span>
+
+            <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span class="badge badge-secondary font-mono tabular-nums">
+                {Utils.format_score(@row.avg_score)}/10
+              </span>
+              <span class="text-base-content/60">
+                {@row.ratings_count} rating(s)
+              </span>
+              <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
+                · You:
+                <span class="font-mono tabular-nums">
+                  {Utils.format_score(@row.viewer_score)}/10
+                </span>
+              </span>
+            </div>
           </div>
 
-          <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
-            <span class="badge badge-secondary font-mono tabular-nums">
-              {Utils.format_score(@row.avg_score)}/10
-            </span>
-            <span class="text-base-content/60">
-              {@row.ratings_count} rating(s)
-            </span>
-            <span :if={not is_nil(@row.viewer_score)} class="text-base-content/60">
-              · You:
-              <span class="font-mono tabular-nums">{Utils.format_score(@row.viewer_score)}/10</span>
-            </span>
+          <div class="flex-none w-full md:w-56">
+            <progress
+              class="progress progress-secondary w-full"
+              value={@row.avg_score}
+              max="10"
+            />
+            <div class="mt-2 text-xs opacity-60 flex items-center justify-between">
+              <span>0</span>
+              <span>10</span>
+            </div>
           </div>
         </div>
+      </button>
 
-        <div class="flex-none w-full md:w-56">
-          <progress
-            class="progress progress-secondary w-full"
-            value={@row.avg_score}
-            max="10"
-          />
-          <div class="mt-2 text-xs opacity-60 flex items-center justify-between">
-            <span>0</span>
-            <span>10</span>
-          </div>
-        </div>
+      <div
+        :if={@is_parent?}
+        id={"finetune-star-#{@row.name.id}"}
+        phx-update="ignore"
+        x-data={"{ inPool: #{@in_finetune_pool?} }"}
+      >
+        <button
+          type="button"
+          phx-click="toggle_finetune"
+          phx-value-name-id={@row.name.id}
+          class="btn btn-circle btn-sm btn-ghost flex-none"
+          x-bind:class="inPool ? 'text-warning' : 'text-base-content/30'"
+          x-bind:title="inPool ? 'Remove from fine-tuning' : 'Add to fine-tuning'"
+        >
+          <span x-show="inPool"><.icon name="hero-star-solid" class="size-5" /></span>
+          <span x-show="!inPool" x-cloak><.icon name="hero-star" class="size-5" /></span>
+        </button>
       </div>
-    </button>
+    </div>
     """
   end
 
@@ -589,11 +701,6 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   defp parse_sort("viewer_score_desc"), do: :viewer_score_desc
   defp parse_sort("avg_desc"), do: :avg_desc
   defp parse_sort(_), do: :avg_desc
-
-  defp gender_label(:male), do: "Boy"
-  defp gender_label(:female), do: "Girl"
-  defp gender_label(:neutral), do: "Neutral"
-  defp gender_label(_), do: "Unknown"
 
   defp to_int(nil, default), do: default
 

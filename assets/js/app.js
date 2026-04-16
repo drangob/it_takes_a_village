@@ -50,6 +50,15 @@ window.addEventListener("phx:copy_to_clipboard", (e) => {
   copy(e.detail.text)
 })
 
+// Handle fine-tuning star toggle from PubSub (updates Alpine state on other clients)
+window.addEventListener("phx:toggle-finetune-star", (e) => {
+  const { name_id, in_pool } = e.detail
+  const el = document.getElementById(`finetune-star-${name_id}`)
+  if (el && el._x_dataStack) {
+    el._x_dataStack[0].inPool = in_pool
+  }
+})
+
 // connect if there are any LiveViews on the page
 liveSocket.connect()
 

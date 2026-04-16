@@ -650,4 +650,63 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert html =~ family.name
     end
   end
+
+  describe "FinetuneLive" do
+    test "shows empty pool state", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/finetune")
+
+      assert has_element?(view, "h2", "Start Fine-Tuning")
+    end
+
+    test "auto-starts round when pool has 2+ names", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = ItTakesAVillage.Families.get_user_membership(user, family)
+      name_a = name_fixture(%{name: "Percy", gender: :male})
+      name_b = name_fixture(%{name: "Oliver", gender: :male})
+
+      ItTakesAVillage.Families.Finetuning.add_to_pool(family.id, name_a.id, membership.id)
+      ItTakesAVillage.Families.Finetuning.add_to_pool(family.id, name_b.id, membership.id)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/finetune")
+
+      # Should auto-start and show matchup UI
+      assert render(view) =~ "vs"
+      assert render(view) =~ "Round 1"
+    end
+
+    test "can complete a round of H2H comparisons", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      membership = ItTakesAVillage.Families.get_user_membership(user, family)
+      name_a = name_fixture(%{name: "Percy", gender: :male})
+      name_b = name_fixture(%{name: "Oliver", gender: :male})
+
+      ItTakesAVillage.Families.Finetuning.add_to_pool(family.id, name_a.id, membership.id)
+      ItTakesAVillage.Families.Finetuning.add_to_pool(family.id, name_b.id, membership.id)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/finetune")
+
+      # Should auto-start - pick a winner
+      view
+      |> element("button[phx-value-winner-id='#{name_a.id}']")
+      |> render_click()
+
+      # Round complete, next round auto-starts
+      assert render(view) =~ "Round 1 complete"
+      assert render(view) =~ "Round 2"
+    end
+  end
 end
