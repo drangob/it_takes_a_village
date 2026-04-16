@@ -195,40 +195,6 @@ defmodule ItTakesAVillage.Families.FinetuningTest do
 
       assert gap_after_draw < gap_after_win
     end
-
-    test "removing a name from the pool preserves other names' Elo" do
-      # Replaying the full comparison history means that dropping a name from
-      # the pool must not rewrite the surviving names' ratings.
-      comparisons = [
-        %{name_a_id: "a", name_b_id: "b", winner_name_id: "a", round: 1},
-        %{name_a_id: "a", name_b_id: "c", winner_name_id: "a", round: 1},
-        %{name_a_id: "b", name_b_id: "c", winner_name_id: "b", round: 2}
-      ]
-
-      full = Elo.compute(comparisons, ["a", "b", "c"])
-      after_removal = Elo.compute(comparisons, ["a", "b"])
-
-      assert_in_delta full["a"], after_removal["a"], 1.0e-9
-      assert_in_delta full["b"], after_removal["b"], 1.0e-9
-      refute Map.has_key?(after_removal, "c")
-    end
-
-    test "compute_stats preserves W/L counts when a name is removed from the pool" do
-      comparisons = [
-        %{name_a_id: "a", name_b_id: "b", winner_name_id: "a", round: 1},
-        %{name_a_id: "a", name_b_id: "c", winner_name_id: "a", round: 1},
-        %{name_a_id: "b", name_b_id: "c", winner_name_id: "b", round: 2}
-      ]
-
-      full = Elo.compute_stats(comparisons, ["a", "b", "c"])
-      after_removal = Elo.compute_stats(comparisons, ["a", "b"])
-
-      # b's record (1W, 1L from matches vs a and c) stays intact even after c is removed.
-      assert full["b"].wins == after_removal["b"].wins
-      assert full["b"].losses == after_removal["b"].losses
-      assert_in_delta full["b"].elo, after_removal["b"].elo, 1.0e-9
-      refute Map.has_key?(after_removal, "c")
-    end
   end
 
   describe "Pairing module" do

@@ -29,14 +29,15 @@ defmodule ItTakesAVillage.Families.Finetuning.Elo do
   Returns a map of `%{name_id => elo_rating}`.
   """
   def compute(comparisons, pool_name_ids) when is_list(comparisons) and is_list(pool_name_ids) do
+    pool_set = MapSet.new(pool_name_ids)
+
     initial_ratings = Map.new(pool_name_ids, fn id -> {id, @base_rating} end)
 
-    final_ratings =
-      Enum.reduce(comparisons, initial_ratings, fn comparison, ratings ->
-        update_ratings(ratings, comparison)
-      end)
-
-    Map.take(final_ratings, pool_name_ids)
+    comparisons
+    |> Enum.filter(fn c -> c.name_a_id in pool_set and c.name_b_id in pool_set end)
+    |> Enum.reduce(initial_ratings, fn comparison, ratings ->
+      update_ratings(ratings, comparison)
+    end)
   end
 
   defp update_ratings(ratings, %{name_a_id: a_id, name_b_id: b_id, winner_name_id: winner_id}) do
@@ -76,12 +77,17 @@ defmodule ItTakesAVillage.Families.Finetuning.Elo do
   - `:win_rate` - wins / comparisons (0.0 if no comparisons)
   """
   def compute_stats(comparisons, pool_name_ids) when is_list(comparisons) do
+    pool_set = MapSet.new(pool_name_ids)
+
+    relevant =
+      Enum.filter(comparisons, fn c -> c.name_a_id in pool_set and c.name_b_id in pool_set end)
+
     initial_ratings = Map.new(pool_name_ids, fn id -> {id, @base_rating} end)
     initial_wld = Map.new(pool_name_ids, fn id -> {id, {0, 0, 0}} end)
 
     # Single pass: accumulate Elo, W/L/D, and round snapshots together
     {final_ratings, wld, round_snapshots} =
-      comparisons
+      relevant
       |> Enum.group_by(& &1.round)
       |> Enum.sort_by(fn {round, _} -> round end)
       |> Enum.reduce({initial_ratings, initial_wld, %{}}, fn {round, round_comps},
@@ -94,16 +100,16 @@ defmodule ItTakesAVillage.Families.Finetuning.Elo do
               cond do
                 is_nil(c.winner_name_id) ->
                   w
-                  |> Map.update(c.name_a_id, {0, 0, 1}, fn {wi, l, d} -> {wi, l, d + 1} end)
-                  |> Map.update(c.name_b_id, {0, 0, 1}, fn {wi, l, d} -> {wi, l, d + 1} end)
+                  |> Map.update!(c.name_a_id, fn {wi, l, d} -> {wi, l, d + 1} end)
+                  |> Map.update!(c.name_b_id, fn {wi, l, d} -> {wi, l, d + 1} end)
 
                 true ->
                   loser_id =
                     if c.winner_name_id == c.name_a_id, do: c.name_b_id, else: c.name_a_id
 
                   w
-                  |> Map.update(c.winner_name_id, {1, 0, 0}, fn {wi, l, d} -> {wi + 1, l, d} end)
-                  |> Map.update(loser_id, {0, 1, 0}, fn {wi, l, d} -> {wi, l + 1, d} end)
+                  |> Map.update!(c.winner_name_id, fn {wi, l, d} -> {wi + 1, l, d} end)
+                  |> Map.update!(loser_id, fn {wi, l, d} -> {wi, l + 1, d} end)
               end
 
             {new_r, new_w}
