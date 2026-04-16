@@ -543,23 +543,43 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
               </div>
             </div>
 
-            <span class={["badge badge-sm", agreement_class(entry.agreement)]}>
-              {agreement_label(entry.agreement)}
-            </span>
-          </div>
-
-          <div class="mt-2 flex flex-wrap items-center gap-3 text-sm ml-10">
-            <span
-              :for={pe <- entry.parent_elos}
-              class="flex items-center gap-1"
-            >
-              <span class="text-base-content/60">
-                {pe.user.name || pe.user.email |> String.split("@") |> hd()}:
-              </span>
-              <span class="font-mono tabular-nums badge badge-sm badge-secondary">
-                {round(pe.normalized * 100)}%
-              </span>
-            </span>
+            <div class="dropdown dropdown-end" x-data="{ open: false }">
+              <button
+                type="button"
+                x-on:click="open = !open"
+                class={[
+                  "badge gap-1 cursor-pointer hover:brightness-110 transition",
+                  agreement_class(entry.agreement)
+                ]}
+              >
+                Agreement: {agreement_label(entry.agreement)}
+                <.icon name="hero-chevron-down" class="size-3" />
+              </button>
+              <div
+                x-show="open"
+                x-on:click.outside="open = false"
+                x-transition
+                x-cloak
+                class="dropdown-content z-20 mt-2 p-4 shadow-lg bg-base-100 rounded-2xl border border-base-300 w-56"
+              >
+                <div class="text-xs font-medium text-base-content/60 mb-2">
+                  Individual preferences
+                </div>
+                <div class="space-y-2">
+                  <div
+                    :for={pe <- entry.parent_elos}
+                    class="flex items-center justify-between"
+                  >
+                    <span class="text-sm truncate">
+                      {pe.user.name || pe.user.email |> String.split("@") |> hd()}
+                    </span>
+                    <span class="font-mono tabular-nums badge badge-sm badge-secondary">
+                      {round(pe.normalized * 100)}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
