@@ -62,9 +62,13 @@ defmodule ItTakesAVillage.Families.Finetuning do
   Adds a name to the fine-tuning pool.
   """
   def add_to_pool(family_id, name_id, membership_id) do
-    %FinetuneName{family_id: family_id, added_by_id: membership_id}
-    |> FinetuneName.changeset(%{name_id: name_id})
-    |> Repo.insert()
+    result =
+      %FinetuneName{family_id: family_id, added_by_id: membership_id}
+      |> FinetuneName.changeset(%{name_id: name_id})
+      |> Repo.insert()
+
+    if match?({:ok, _}, result), do: broadcast_pool_change(family_id, name_id, :added)
+    result
   end
 
   @doc """
@@ -72,10 +76,14 @@ defmodule ItTakesAVillage.Families.Finetuning do
   Does not delete comparison history.
   """
   def remove_from_pool(family_id, name_id) do
-    case Repo.get_by(FinetuneName, family_id: family_id, name_id: name_id) do
-      nil -> {:error, :not_found}
-      entry -> Repo.delete(entry)
-    end
+    result =
+      case Repo.get_by(FinetuneName, family_id: family_id, name_id: name_id) do
+        nil -> {:error, :not_found}
+        entry -> Repo.delete(entry)
+      end
+
+    if match?({:ok, _}, result), do: broadcast_pool_change(family_id, name_id, :removed)
+    result
   end
 
   @doc """
@@ -103,10 +111,14 @@ defmodule ItTakesAVillage.Families.Finetuning do
   @doc """
   Records a head-to-head comparison result.
   """
-  def record_comparison(membership_id, attrs) do
-    %FinetuneComparison{family_membership_id: membership_id}
-    |> FinetuneComparison.changeset(attrs)
-    |> Repo.insert()
+  def record_comparison(membership_id, family_id, attrs) do
+    result =
+      %FinetuneComparison{family_membership_id: membership_id}
+      |> FinetuneComparison.changeset(attrs)
+      |> Repo.insert()
+
+    if match?({:ok, _}, result), do: broadcast_comparison(family_id)
+    result
   end
 
   @doc """
@@ -191,5 +203,29 @@ defmodule ItTakesAVillage.Families.Finetuning do
     else
       MapSet.new()
     end
+  end
+
+  # --- PubSub ---
+
+  defp finetune_topic(family_id), do: "finetune:#{family_id}"
+
+  def subscribe(family_id) do
+    Phoenix.PubSub.subscribe(ItTakesAVillage.PubSub, finetune_topic(family_id))
+  end
+
+  defp broadcast_pool_change(family_id, name_id, action) do
+    Phoenix.PubSub.broadcast(
+      ItTakesAVillage.PubSub,
+      finetune_topic(family_id),
+      {:finetune_pool_changed, name_id, action}
+    )
+  end
+
+  defp broadcast_comparison(family_id) do
+    Phoenix.PubSub.broadcast(
+      ItTakesAVillage.PubSub,
+      finetune_topic(family_id),
+      :finetune_comparison_recorded
+    )
   end
 end

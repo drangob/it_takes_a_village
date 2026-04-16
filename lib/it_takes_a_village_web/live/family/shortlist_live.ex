@@ -35,6 +35,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     # Subscribe to family updates for real-time shortlist updates
     if connected?(socket) do
       Families.subscribe_to_family(family)
+      Finetuning.subscribe(family.id)
     end
 
     selected_group_ids = MapSet.new(Enum.map(family.groups, & &1.id))
@@ -158,6 +159,29 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   @impl true
   def handle_info({:rating_updated, _name_id}, socket) do
     {:noreply, load_shortlist(socket)}
+  end
+
+  # Handle PubSub broadcast when fine-tuning pool changes
+  def handle_info({:finetune_pool_changed, name_id, action}, socket) do
+    pool_ids = socket.assigns.finetune_pool_ids
+
+    new_pool_ids =
+      case action do
+        :added -> MapSet.put(pool_ids, name_id)
+        :removed -> MapSet.delete(pool_ids, name_id)
+      end
+
+    in_pool = action == :added
+
+    {:noreply,
+     socket
+     |> assign(:finetune_pool_ids, new_pool_ids)
+     |> push_event("toggle-finetune-star", %{name_id: name_id, in_pool: in_pool})}
+  end
+
+  def handle_info(:finetune_comparison_recorded, socket) do
+    # Shortlist doesn't need to react to comparison changes
+    {:noreply, socket}
   end
 
   @impl true

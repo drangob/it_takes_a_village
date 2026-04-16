@@ -67,7 +67,7 @@ defmodule ItTakesAVillage.Families.FinetuningTest do
       name_b = name_fixture()
 
       {:ok, _} =
-        Finetuning.record_comparison(membership.id, %{
+        Finetuning.record_comparison(membership.id, family.id, %{
           name_a_id: name_a.id,
           name_b_id: name_b.id,
           winner_name_id: name_a.id,
@@ -86,7 +86,7 @@ defmodule ItTakesAVillage.Families.FinetuningTest do
       name_b = name_fixture()
 
       {:ok, _} =
-        Finetuning.record_comparison(membership.id, %{
+        Finetuning.record_comparison(membership.id, family.id, %{
           name_a_id: name_a.id,
           name_b_id: name_b.id,
           winner_name_id: name_a.id,
@@ -108,7 +108,7 @@ defmodule ItTakesAVillage.Families.FinetuningTest do
 
       # A wins
       {:ok, _} =
-        Finetuning.record_comparison(membership.id, %{
+        Finetuning.record_comparison(membership.id, family.id, %{
           name_a_id: name_a.id,
           name_b_id: name_b.id,
           winner_name_id: name_a.id,
@@ -117,7 +117,7 @@ defmodule ItTakesAVillage.Families.FinetuningTest do
 
       # Draw
       {:ok, _} =
-        Finetuning.record_comparison(membership.id, %{
+        Finetuning.record_comparison(membership.id, family.id, %{
           name_a_id: name_a.id,
           name_b_id: name_b.id,
           winner_name_id: nil,
@@ -144,7 +144,7 @@ defmodule ItTakesAVillage.Families.FinetuningTest do
       assert Finetuning.current_round(membership.id) == 0
 
       {:ok, _} =
-        Finetuning.record_comparison(membership.id, %{
+        Finetuning.record_comparison(membership.id, family.id, %{
           name_a_id: name_a.id,
           name_b_id: name_b.id,
           winner_name_id: name_a.id,

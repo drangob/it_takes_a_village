@@ -29,6 +29,8 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       membership.family_group.family
       |> then(&Families.get_family_with_groups!(&1.id))
 
+    if connected?(socket), do: Finetuning.subscribe(family.id)
+
     allowed_genders = Families.allowed_genders(family)
     pool_names = Finetuning.list_pool_names(family.id, allowed_genders: allowed_genders)
     pool_name_ids = Enum.map(pool_names, & &1.name_id)
@@ -647,13 +649,24 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     end
   end
 
+  # --- PubSub handlers ---
+
+  @impl true
+  def handle_info({:finetune_pool_changed, _name_id, _action}, socket) do
+    {:noreply, reload_pool(socket)}
+  end
+
+  def handle_info(:finetune_comparison_recorded, socket) do
+    {:noreply, load_stats(socket)}
+  end
+
   # --- Helpers ---
 
   defp record_and_advance(socket, winner_id) do
-    %{session: session, membership: membership} = socket.assigns
+    %{session: session, membership: membership, family: family} = socket.assigns
     {raw_a, raw_b} = Enum.at(session.raw_pairs, session.current_index)
 
-    Finetuning.record_comparison(membership.id, %{
+    Finetuning.record_comparison(membership.id, family.id, %{
       name_a_id: raw_a,
       name_b_id: raw_b,
       winner_name_id: winner_id,

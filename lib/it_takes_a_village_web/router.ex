@@ -70,6 +70,7 @@ defmodule ItTakesAVillageWeb.Router do
       live "/family", Family.PickerLive, :details
       live "/family/rate", Family.PickerLive, :rate
       live "/family/shortlist", Family.PickerLive, :shortlist
+      live "/family/finetune", Family.PickerLive, :finetune
 
       # Canonical family routes
       live "/families/:id", Family.DetailsLive, :index
