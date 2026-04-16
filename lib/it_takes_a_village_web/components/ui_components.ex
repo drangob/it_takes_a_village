@@ -413,4 +413,9 @@ defmodule ItTakesAVillageWeb.UIComponents do
 
   defp card_variant_class(:default), do: "bg-base-200 shadow-xl"
   defp card_variant_class(:danger), do: "bg-error/10 border border-error/30"
+
+  def gender_label(:male), do: "Boy"
+  def gender_label(:female), do: "Girl"
+  def gender_label(:neutral), do: "Neutral"
+  def gender_label(_), do: "Unknown"
 end

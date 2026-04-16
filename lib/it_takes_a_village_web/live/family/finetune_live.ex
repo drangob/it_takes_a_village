@@ -35,10 +35,14 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     pool_names = Finetuning.list_pool_names(family.id, allowed_genders: allowed_genders)
     pool_name_ids = Enum.map(pool_names, & &1.name_id)
 
+    parent_group = Enum.find(family.groups, & &1.is_parent_group)
+    has_multiple_parents? = parent_group != nil and length(parent_group.memberships) > 1
+
     socket
     |> assign(:family, family)
     |> assign(:membership, membership)
     |> assign(:is_parent?, membership.family_group.is_parent_group)
+    |> assign(:has_multiple_parents?, has_multiple_parents?)
     |> assign(:allowed_genders, allowed_genders)
     |> assign(:pool_names, pool_names)
     |> assign(:pool_name_ids, pool_name_ids)
@@ -67,7 +71,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   defp maybe_assign_back_button(socket), do: socket
 
   defp load_stats(socket) do
-    %{membership: membership, pool_name_ids: pool_name_ids, family: family} = socket.assigns
+    %{membership: membership, pool_name_ids: pool_name_ids} = socket.assigns
 
     stats =
       if pool_name_ids != [] do
@@ -76,6 +80,14 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
         %{}
       end
 
+    socket
+    |> assign(:stats, stats)
+    |> assign(:parent_stats, nil)
+  end
+
+  defp load_parent_stats(%{assigns: %{parent_stats: nil}} = socket) do
+    %{family: family, pool_name_ids: pool_name_ids} = socket.assigns
+
     parent_stats =
       if pool_name_ids != [] do
         Finetuning.compute_parent_stats(family.id, pool_name_ids)
@@ -83,10 +95,10 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
         []
       end
 
-    socket
-    |> assign(:stats, stats)
-    |> assign(:parent_stats, parent_stats)
+    assign(socket, :parent_stats, parent_stats)
   end
+
+  defp load_parent_stats(socket), do: socket
 
   @impl true
   def render(assigns) do
@@ -116,7 +128,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                   My Rankings
                 </.button>
                 <.button
-                  :if={length(@parent_stats) > 1}
+                  :if={@has_multiple_parents?}
                   type="button"
                   phx-click="set_view_mode"
                   phx-value-mode="together"
@@ -379,7 +391,10 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
 
   defp results_view(assigns) do
     all_elos = Enum.map(assigns.stats, fn {_id, s} -> s.elo end)
-    {elo_min, elo_max} = if all_elos == [], do: {1500.0, 1500.0}, else: {Enum.min(all_elos), Enum.max(all_elos)}
+
+    {elo_min, elo_max} =
+      if all_elos == [], do: {1500.0, 1500.0}, else: {Enum.min(all_elos), Enum.max(all_elos)}
+
     elo_range = max(elo_max - elo_min, 1.0)
 
     ranked =
@@ -701,10 +716,15 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       socket
       |> assign(:view_mode, mode)
       |> then(fn s ->
-        if mode == :rate and s.assigns.session == nil do
-          maybe_auto_start_round(s)
-        else
-          s
+        cond do
+          mode == :together ->
+            load_parent_stats(s)
+
+          mode == :rate and s.assigns.session == nil ->
+            maybe_auto_start_round(s)
+
+          true ->
+            s
         end
       end)
 
@@ -756,7 +776,6 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     family_id = socket.assigns.family.id
 
     if Finetuning.name_has_comparisons?(family_id, name_id) do
-      # Find the name for the confirm message
       entry = Enum.find(socket.assigns.pool_names, &(&1.name_id == name_id))
       name_label = if entry, do: entry.name.name, else: "this name"
       {:noreply, assign(socket, :confirm_remove_name, %{id: name_id, name: name_label})}
@@ -841,7 +860,6 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       |> load_stats()
 
     if Keyword.get(opts, :keep_search, false) do
-      # Re-run search to remove the just-added name from results
       query = socket.assigns.search_query
 
       if query != "" do
@@ -862,9 +880,4 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       |> assign(:search_query, "")
     end
   end
-
-  defp gender_label(:male), do: "Boy"
-  defp gender_label(:female), do: "Girl"
-  defp gender_label(:neutral), do: "Neutral"
-  defp gender_label(_), do: "Unknown"
 end

@@ -36,29 +36,6 @@ defmodule ItTakesAVillage.Families.Finetuning do
   end
 
   @doc """
-  Returns just the name IDs in a family's fine-tuning pool.
-  Optionally filters by allowed genders.
-  """
-  def list_pool_name_ids(family_id, opts \\ []) do
-    allowed_genders = Keyword.get(opts, :allowed_genders)
-
-    query =
-      FinetuneName
-      |> where([fn_], fn_.family_id == ^family_id)
-      |> join(:inner, [fn_], n in Name, on: fn_.name_id == n.id)
-      |> select([fn_, n], fn_.name_id)
-
-    query =
-      if allowed_genders do
-        where(query, [fn_, n], n.gender in ^allowed_genders)
-      else
-        query
-      end
-
-    Repo.all(query)
-  end
-
-  @doc """
   Adds a name to the fine-tuning pool.
   """
   def add_to_pool(family_id, name_id, membership_id) do

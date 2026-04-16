@@ -176,7 +176,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
       <%!-- Gender badge --%>
       <div class="badge badge-outline mb-2">
-        {gender_label(@current_name.gender)}
+        {gender_label_emoji(@current_name.gender)}
       </div>
 
       <%!-- Name display --%>
@@ -267,7 +267,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
 
       <%!-- Gender badge --%>
       <div class="badge badge-outline mb-2">
-        {gender_label(@current_name.gender)}
+        {gender_label_emoji(@current_name.gender)}
       </div>
 
       <%!-- Name display --%>
@@ -605,8 +605,8 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     """
   end
 
-  defp gender_label(:male), do: "👦 Boy"
-  defp gender_label(:female), do: "👧 Girl"
-  defp gender_label(:neutral), do: "✨ Neutral"
-  defp gender_label(_), do: "Unknown"
+  defp gender_label_emoji(:male), do: "👦 Boy"
+  defp gender_label_emoji(:female), do: "👧 Girl"
+  defp gender_label_emoji(:neutral), do: "✨ Neutral"
+  defp gender_label_emoji(_), do: "Unknown"
 end
