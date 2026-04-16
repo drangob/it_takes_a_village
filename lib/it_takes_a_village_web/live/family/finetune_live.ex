@@ -386,7 +386,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
             </div>
 
             <div class="badge badge-secondary font-mono tabular-nums text-lg px-3 py-3">
-              {round(entry.elo)}
+              {round(entry.win_rate * 100)}%
             </div>
           </div>
 
@@ -557,7 +557,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                 {pe.user.name || pe.user.email |> String.split("@") |> hd()}:
               </span>
               <span class="font-mono tabular-nums badge badge-sm badge-secondary">
-                {round(pe.elo)}
+                {round(pe.normalized * 100)}%
               </span>
             </span>
           </div>
