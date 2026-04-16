@@ -664,7 +664,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert has_element?(view, "h2", "Start Fine-Tuning")
     end
 
-    test "shows pool management after adding names", %{conn: conn} do
+    test "shows ready-to-rate view after adding names", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
       membership = ItTakesAVillage.Families.get_user_membership(user, family)
@@ -679,8 +679,8 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> log_in_user(user)
         |> live(~p"/app/families/#{family.id}/finetune")
 
-      assert has_element?(view, "h2", "Pool")
       assert has_element?(view, "button", "Start Round")
+      assert has_element?(view, "button", "Manage pool")
     end
 
     test "can complete a round of H2H comparisons", %{conn: conn} do
