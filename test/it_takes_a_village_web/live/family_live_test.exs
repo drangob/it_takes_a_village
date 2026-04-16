@@ -105,6 +105,21 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       assert has_element?(view, "button", "Add Group")
     end
 
+    test "shows gender lock card for parents", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}")
+
+      assert has_element?(view, "h2", "Baby's Gender")
+      assert has_element?(view, "button", "Boy")
+      assert has_element?(view, "button", "Girl")
+      assert has_element?(view, "button", "Not set")
+    end
+
     test "redirects non-members to onboarding", %{conn: conn} do
       owner = user_fixture()
       family = family_fixture(owner)
@@ -122,7 +137,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
     test "does not render a random name during the initial disconnected render", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       conn =
         conn
@@ -132,20 +147,20 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       html = html_response(conn, 200)
 
       assert html =~ "Loading next name"
-      refute html =~ "TestName"
+      refute html =~ "Testname"
     end
 
     test "renders rating interface", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       {:ok, view, _html} =
         conn
         |> log_in_user(user)
         |> live(~p"/app/families/#{family.id}/rate")
 
-      assert has_element?(view, "h1", "TestName")
+      assert has_element?(view, "h1", "Testname")
       # Thumb rating buttons
       assert has_element?(view, "button[phx-value-rating='love']")
       assert has_element?(view, "button[phx-value-rating='hate']")
@@ -156,7 +171,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       user = user_fixture()
       family = family_fixture(user)
       _family2 = family_fixture(user)
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       {:ok, view, _html} =
         conn
@@ -169,7 +184,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
     test "does not show back button when user has a single family", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       {:ok, view, _html} =
         conn
@@ -199,7 +214,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
 
       # Create a name to rate
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       {:ok, view, _html} =
         conn
@@ -223,8 +238,8 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       family = family_fixture(user)
       membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
 
-      _name1 = name_fixture(%{name: "FirstName"})
-      _name2 = name_fixture(%{name: "SecondName"})
+      _name1 = name_fixture(%{name: "Firstname"})
+      _name2 = name_fixture(%{name: "Secondname"})
 
       {:ok, view, _html} =
         conn
@@ -240,13 +255,77 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       ratings = ItTakesAVillage.Families.list_membership_ratings(membership)
       assert ratings == []
     end
+
+    test "parent can open add-name modal and add a new name", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      _name = name_fixture(%{name: "Existing"})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      # Parent should see the add name button
+      assert has_element?(view, "button", "Add name")
+
+      # Open the modal
+      view |> element("button", "Add name") |> render_click()
+      assert has_element?(view, "#add-name-form")
+
+      # Submit a new name
+      view
+      |> form("#add-name-form", %{add_name: %{name: "percy", gender: "male"}})
+      |> render_submit()
+
+      # Should show the new name as current card (normalized to "Percy")
+      assert has_element?(view, "h1", "Percy")
+    end
+
+    test "add-name modal shows on completion card for parents", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      # No names - shows completion
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      assert has_element?(view, "h2", "All done!")
+      assert has_element?(view, "button", "Add a name")
+    end
+
+    test "add-name handles duplicate name gracefully", %{conn: conn} do
+      user = user_fixture()
+      family = family_fixture(user)
+      _name = name_fixture(%{name: "Percy", gender: :male})
+
+      {:ok, view, _html} =
+        conn
+        |> log_in_user(user)
+        |> live(~p"/app/families/#{family.id}/rate")
+
+      # Rate the existing name first
+      view |> element("button[phx-value-rating='love']") |> render_click()
+
+      # Now open add-name from the completion card and try to add "Percy" again
+      view |> element("button", "Add a name") |> render_click()
+
+      view
+      |> form("#add-name-form", %{add_name: %{name: "percy", gender: "male"}})
+      |> render_submit()
+
+      # Should flash about already rated
+      assert render(view) =~ "already rated"
+    end
   end
 
   describe "RatingHistoryLive" do
     test "lists and deletes previous ratings", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
-      name = name_fixture(%{name: "TestName"})
+      name = name_fixture(%{name: "Testname"})
 
       membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
       {:ok, rating} = ItTakesAVillage.Families.rate_name(membership, family, name.id, 7)
@@ -257,7 +336,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> live(~p"/app/families/#{family.id}/rate/history")
 
       assert has_element?(view, "#rating-history-page")
-      assert has_element?(view, "div", "TestName")
+      assert has_element?(view, "div", "Testname")
       assert has_element?(view, "#delete-rating-#{rating.id}")
 
       # Click delete button - shows confirmation modal

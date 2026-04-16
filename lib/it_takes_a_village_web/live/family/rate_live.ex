@@ -47,10 +47,16 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     # Feature flag: set to true to use old slider UI, false for new thumb buttons
     use_slider_ui? = false
 
+    allowed = Families.allowed_genders(family)
+
     socket
     |> assign(family: family, membership: membership, skipped_ids: MapSet.new())
     |> assign(:loading_name?, not connected?(socket))
     |> assign(:use_slider_ui?, use_slider_ui?)
+    |> assign(:is_parent?, membership.family_group.is_parent_group)
+    |> assign(:allowed_genders, allowed)
+    |> assign(:show_add_name?, false)
+    |> assign(:add_name_form, blank_add_name_form(allowed))
     |> maybe_assign_back_button()
     |> maybe_assign_rating_state()
   end
@@ -78,7 +84,7 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     %{family: family, membership: membership, skipped_ids: skipped_ids} = socket.assigns
 
     assign(socket,
-      total_names: Names.count_names(),
+      total_names: Names.count_names_by_genders(Families.allowed_genders(family)),
       rated_count: Families.count_rated_names(membership),
       current_name: Families.get_next_unrated_name(membership, family, skipped_ids),
       score: @default_score
@@ -116,20 +122,47 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
             <.thumb_rating_card
               current_name={@current_name}
               family_id={@family.id}
+              is_parent?={@is_parent?}
             />
           <% end %>
         <% else %>
-          <.completion_card total_names={@total_names} family={@family} membership={@membership} />
+          <.completion_card
+            total_names={@total_names}
+            family={@family}
+            membership={@membership}
+            is_parent?={@is_parent?}
+          />
         <% end %>
       <% end %>
     </div>
+
+    <.add_name_modal
+      :if={@show_add_name?}
+      form={@add_name_form}
+      allowed_genders={@allowed_genders}
+    />
     """
   end
+
+  attr :current_name, :any, required: true
+  attr :family_id, :string, required: true
+  attr :is_parent?, :boolean, default: false
 
   defp thumb_rating_card(assigns) do
     ~H"""
     <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]}>
-      <div class="w-full flex justify-end">
+      <div class="w-full flex justify-between">
+        <.button
+          :if={@is_parent?}
+          type="button"
+          phx-click="open_add_name"
+          variant="ghost"
+          size="sm"
+          class="opacity-80 hover:opacity-100"
+        >
+          <.icon name="hero-plus" class="size-4" /> Add name
+        </.button>
+        <div :if={not @is_parent?} />
         <.button
           navigate={~p"/app/families/#{@family_id}/rate/history"}
           variant="ghost"
@@ -140,7 +173,6 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
         </.button>
       </div>
 
-      <%!-- Gender badge --%>
       <div class="badge badge-outline mb-2">
         {gender_label(@current_name.gender)}
       </div>
@@ -231,7 +263,6 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
         </.button>
       </div>
 
-      <%!-- Gender badge --%>
       <div class="badge badge-outline mb-2">
         {gender_label(@current_name.gender)}
       </div>
@@ -282,6 +313,11 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     """
   end
 
+  attr :total_names, :integer, default: nil
+  attr :family, :any, required: true
+  attr :membership, :any, required: true
+  attr :is_parent?, :boolean, default: false
+
   defp completion_card(assigns) do
     ~H"""
     <.card class={["w-full", "max-w-sm"]} body_class={["items-center", "text-center"]}>
@@ -297,13 +333,24 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
           </span>
         <% end %>
       </p>
-      <div class="card-actions mt-4">
-        <.link navigate={~p"/app/families/#{@family.id}"} class="btn btn-secondary">
-          View Family
-        </.link>
-        <.link navigate={~p"/app/families/#{@family.id}/rate/history"} class="btn btn-ghost">
-          <.icon name="hero-clock" class="size-4" /> Your ratings
-        </.link>
+      <div class="card-actions mt-4 flex-col items-stretch gap-2">
+        <.button
+          :if={@is_parent?}
+          type="button"
+          phx-click="open_add_name"
+          variant="secondary"
+          size="lg"
+        >
+          <.icon name="hero-plus" class="size-5" /> Add a name
+        </.button>
+        <div class="flex gap-2 justify-center">
+          <.link navigate={~p"/app/families/#{@family.id}"} class="btn btn-ghost">
+            View Family
+          </.link>
+          <.link navigate={~p"/app/families/#{@family.id}/rate/history"} class="btn btn-ghost">
+            <.icon name="hero-clock" class="size-4" /> Your ratings
+          </.link>
+        </div>
       </div>
     </.card>
     """
@@ -407,6 +454,50 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
      )}
   end
 
+  def handle_event("open_add_name", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:show_add_name?, true)
+     |> assign(:add_name_form, blank_add_name_form(socket.assigns.allowed_genders))}
+  end
+
+  def handle_event("close_add_name", _params, socket) do
+    {:noreply, assign(socket, :show_add_name?, false)}
+  end
+
+  def handle_event("validate_add_name", %{"add_name" => params}, socket) do
+    {:noreply, assign(socket, :add_name_form, to_form(params, as: :add_name))}
+  end
+
+  def handle_event(
+        "add_name",
+        %{"add_name" => %{"name" => name_str, "gender" => gender_str}},
+        socket
+      ) do
+    %{membership: membership} = socket.assigns
+
+    case Names.find_or_create_name(%{name: name_str, gender: gender_str}) do
+      {:ok, name} ->
+        if Families.get_rating_by_membership(membership.id, name.id) do
+          {:noreply,
+           socket
+           |> assign(:show_add_name?, false)
+           |> put_flash(:info, "\"#{name.name}\" already exists and you've already rated it.")}
+        else
+          {:noreply,
+           socket
+           |> assign(:show_add_name?, false)
+           |> assign(:current_name, name)
+           |> update(:total_names, &((&1 || 0) + 1))
+           |> put_flash(:info, "\"#{name.name}\" added! Rate it now.")}
+        end
+
+      {:error, changeset} ->
+        form = to_form(changeset, as: :add_name)
+        {:noreply, assign(socket, :add_name_form, form)}
+    end
+  end
+
   # Handle PubSub broadcast when any member rates a name
   @impl true
   def handle_info({:rating_updated, _name_id}, socket) do
@@ -431,6 +522,74 @@ defmodule ItTakesAVillageWeb.Family.RateLive do
     else
       {:noreply, socket}
     end
+  end
+
+  attr :form, :any, required: true
+  attr :allowed_genders, :list, required: true
+
+  defp add_name_modal(assigns) do
+    gender_options =
+      [{"Boy", "male"}, {"Girl", "female"}, {"Neutral", "neutral"}]
+      |> Enum.filter(fn {_label, value} ->
+        String.to_existing_atom(value) in assigns.allowed_genders
+      end)
+
+    assigns = assign(assigns, :gender_options, gender_options)
+
+    ~H"""
+    <.modal id="add-name-modal" title="Add a name" on_cancel="close_add_name">
+      <.form for={@form} id="add-name-form" phx-change="validate_add_name" phx-submit="add_name">
+        <.input
+          field={@form[:name]}
+          type="text"
+          label="Name"
+          placeholder="e.g. Percy"
+          autocomplete="off"
+          phx-debounce="200"
+          class="input input-bordered w-full"
+        />
+
+        <div class="mt-4">
+          <label class="label mb-1 text-sm font-medium">Gender</label>
+          <div class="flex gap-2">
+            <label
+              :for={{label, value} <- @gender_options}
+              class={[
+                "flex-1 btn btn-sm",
+                if(to_string(@form[:gender].value) == value,
+                  do: "btn-secondary",
+                  else: "btn-ghost border-base-content/20"
+                )
+              ]}
+            >
+              <input
+                type="radio"
+                name={@form[:gender].name}
+                value={value}
+                checked={to_string(@form[:gender].value) == value}
+                class="hidden"
+              />
+              {label}
+            </label>
+          </div>
+        </div>
+      </.form>
+
+      <:actions>
+        <.button type="button" phx-click="close_add_name" variant="ghost">
+          Cancel
+        </.button>
+        <.button type="submit" form="add-name-form" variant="secondary">
+          <.icon name="hero-plus" class="size-4" /> Add & Rate
+        </.button>
+      </:actions>
+    </.modal>
+    """
+  end
+
+  defp blank_add_name_form(allowed_genders) do
+    default = if :male in allowed_genders, do: "male", else: "female"
+    to_form(%{"name" => "", "gender" => default}, as: :add_name)
   end
 
   defp gender_label(:male), do: "👦 Boy"

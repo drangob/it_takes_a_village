@@ -66,6 +66,30 @@ defmodule ItTakesAVillage.NamesTest do
     end
   end
 
+  describe "find_or_create_name/1" do
+    test "creates a new name" do
+      assert {:ok, %Name{} = name} = Names.find_or_create_name(%{name: "Percy", gender: :male})
+      assert name.name == "Percy"
+      assert name.gender == :male
+      assert name.id != nil
+    end
+
+    test "returns existing name when duplicate" do
+      {:ok, original} = Names.create_name(%{name: "Percy", gender: :male})
+      {:ok, found} = Names.find_or_create_name(%{name: "Percy", gender: :male})
+      assert found.id == original.id
+    end
+
+    test "normalizes name casing" do
+      {:ok, name} = Names.find_or_create_name(%{name: "pERCY", gender: :male})
+      assert name.name == "Percy"
+    end
+
+    test "returns error for invalid attrs" do
+      assert {:error, _changeset} = Names.find_or_create_name(%{name: "", gender: :male})
+    end
+  end
+
   describe "get_name!/1" do
     test "returns the name with the given id" do
       {:ok, name} = Names.create_name(%{name: "Oliver", gender: :male})

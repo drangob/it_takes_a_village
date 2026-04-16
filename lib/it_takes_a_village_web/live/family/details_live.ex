@@ -258,6 +258,11 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
         </div>
       </.card>
 
+      <.gender_lock_card
+        :if={@is_parent}
+        baby_gender={@family.baby_gender}
+      />
+
       <.card variant={:danger} class="mt-8">
         <h2 class="card-title text-error">Danger Zone</h2>
         <div class="space-y-4">
@@ -469,6 +474,19 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
     end
   end
 
+  def handle_event("set_baby_gender", %{"gender" => "clear"}, socket) do
+    case Families.update_baby_gender(socket.assigns.family, nil) do
+      {:ok, family} ->
+        {:noreply,
+         socket
+         |> assign(:family, %{socket.assigns.family | baby_gender: family.baby_gender})
+         |> put_flash(:info, "Gender filter cleared. All names are now visible.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Failed to clear gender")}
+    end
+  end
+
   def handle_event("copy_invite_link", %{"token" => token}, socket) do
     url = url(~p"/join/#{token}")
 
@@ -490,6 +508,20 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
     socket.assigns.is_parent and
       membership.family_group.family.id == socket.assigns.family.id and
       membership.user_id != socket.assigns.current_user.id
+  end
+
+  defp execute_confirmed_action(socket, "set_gender", %{"gender" => gender_str}) do
+    gender = String.to_existing_atom(gender_str)
+
+    case Families.update_baby_gender(socket.assigns.family, gender) do
+      {:ok, family} ->
+        socket
+        |> assign(:family, %{socket.assigns.family | baby_gender: family.baby_gender})
+        |> put_flash(:info, "Baby's gender set to #{gender_display(gender)}!")
+
+      {:error, _} ->
+        put_flash(socket, :error, "Failed to update baby's gender")
+    end
   end
 
   defp execute_confirmed_action(socket, "delete_group", _ctx) do
@@ -566,10 +598,66 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
     end
   end
 
+  attr :baby_gender, :atom, default: nil
+
+  defp gender_lock_card(assigns) do
+    ~H"""
+    <.card class="mt-8">
+      <h2 class="card-title">Baby's Gender</h2>
+      <p class="text-base-content/60 text-sm mt-1 mb-4">
+        <%= if @baby_gender do %>
+          Only showing <strong>{gender_display(@baby_gender)}</strong> and neutral names.
+        <% else %>
+          Set the gender to hide irrelevant names from the rating pool and shortlist.
+        <% end %>
+      </p>
+
+      <div class="flex gap-2">
+        <button
+          :for={{label, value} <- [{"Boy", "male"}, {"Girl", "female"}, {"Not set", "clear"}]}
+          type="button"
+          phx-click={
+            if(value == "clear",
+              do: "set_baby_gender",
+              else: "show_confirm"
+            )
+          }
+          phx-value-action={if(value != "clear", do: "set_gender")}
+          phx-value-gender={value}
+          class={[
+            "btn btn-sm flex-1",
+            cond do
+              value == "male" and @baby_gender == :male -> "btn-primary"
+              value == "female" and @baby_gender == :female -> "btn-primary"
+              value == "clear" and is_nil(@baby_gender) -> "btn-ghost btn-active"
+              true -> "btn-ghost border-base-content/20"
+            end
+          ]}
+        >
+          {label}
+        </button>
+      </div>
+    </.card>
+    """
+  end
+
+  defp gender_display(:male), do: "boy"
+  defp gender_display(:female), do: "girl"
+  defp gender_display(_), do: "all"
+
+  defp confirm_title("set_gender"), do: "Set Baby's Gender"
   defp confirm_title("delete_group"), do: "Delete Group"
   defp confirm_title("kick_member"), do: "Remove Member"
   defp confirm_title("leave_family"), do: "Leave Family"
   defp confirm_title("delete_family"), do: "Delete Family"
+
+  defp confirm_message("set_gender", %{"gender" => "male"}),
+    do:
+      "Set baby's gender to Boy? Girl-only names will be hidden from the rating pool and shortlist. Existing ratings are preserved and will reappear if you change this later."
+
+  defp confirm_message("set_gender", %{"gender" => "female"}),
+    do:
+      "Set baby's gender to Girl? Boy-only names will be hidden from the rating pool and shortlist. Existing ratings are preserved and will reappear if you change this later."
 
   defp confirm_message("delete_group", _ctx),
     do: "Delete this group? All members will be removed."
@@ -583,6 +671,7 @@ defmodule ItTakesAVillageWeb.Family.DetailsLive do
   defp confirm_message("delete_family", _ctx),
     do: "Are you sure you want to delete this family? This cannot be undone."
 
+  defp confirm_button_text("set_gender"), do: "Set Gender"
   defp confirm_button_text("delete_group"), do: "Delete"
   defp confirm_button_text("kick_member"), do: "Remove"
   defp confirm_button_text("leave_family"), do: "Leave"

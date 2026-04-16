@@ -25,6 +25,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
           parent_threshold_pct: integer() | nil,
           q: String.t() | nil,
           gender: atom() | [atom()] | nil,
+          allowed_genders: [atom()] | nil,
           sort: atom(),
           group_ids: [String.t()] | nil,
           include_incomplete_parent_ratings?: boolean()
@@ -46,6 +47,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
       parent_threshold_pct: parent_threshold_pct,
       q: q,
       gender: gender,
+      allowed_genders: allowed_genders,
       sort: sort,
       group_ids: group_ids,
       include_incomplete_parent_ratings?: include_incomplete_parent_ratings?
@@ -60,6 +62,7 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     |> base_query(rating_stats, parent_rating_counts, viewer_membership_id)
     |> maybe_filter_by_parent_threshold(family_id, parent_threshold_pct)
     |> maybe_filter_by_query(q)
+    |> maybe_filter_by_allowed_genders(allowed_genders)
     |> maybe_filter_by_gender(gender)
     |> filter_by_rating_completeness(include_incomplete_parent_ratings?, family_id)
     |> order_by(^sort_clause(sort))
@@ -103,11 +106,18 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
     include_incomplete_parent_ratings? =
       Keyword.get(opts, :include_incomplete_parent_ratings?, false) == true
 
+    allowed_genders =
+      case Keyword.get(opts, :allowed_genders, nil) do
+        genders when is_list(genders) and genders != [] -> genders
+        _ -> nil
+      end
+
     %{
       threshold_pct: threshold_pct,
       parent_threshold_pct: parent_threshold_pct,
       q: q,
       gender: gender,
+      allowed_genders: allowed_genders,
       sort: sort,
       group_ids: group_ids,
       include_incomplete_parent_ratings?: include_incomplete_parent_ratings?
@@ -230,6 +240,13 @@ defmodule ItTakesAVillage.Families.ShortlistQuery do
       [name, _stats, _parent_counts, _viewer_rating],
       name.id in subquery(name_ids_above_threshold)
     )
+  end
+
+  # Gender lock filter (family-level) - applied before the user's manual gender filter
+  defp maybe_filter_by_allowed_genders(query, nil), do: query
+
+  defp maybe_filter_by_allowed_genders(query, genders) when is_list(genders) do
+    where(query, [name, _stats, _parent_counts, _viewer_rating], name.gender in ^genders)
   end
 
   defp maybe_filter_by_query(query, nil), do: query
