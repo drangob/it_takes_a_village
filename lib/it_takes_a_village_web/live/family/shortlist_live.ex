@@ -57,6 +57,7 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
     |> assign(:name_ratings, nil)
     |> assign(:is_parent?, membership.family_group.is_parent_group)
     |> assign(:finetune_pool_ids, Finetuning.pool_name_id_set(family.id))
+    |> assign(:confirm_remove_finetune, nil)
     |> maybe_assign_back_button()
     |> assign_filters_form()
     |> load_shortlist()
@@ -129,16 +130,33 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
   def handle_event("toggle_finetune", %{"name-id" => name_id}, socket) do
     %{family: family, membership: membership, finetune_pool_ids: pool_ids} = socket.assigns
 
-    new_pool_ids =
-      if MapSet.member?(pool_ids, name_id) do
-        Finetuning.remove_from_pool(family.id, name_id)
-        MapSet.delete(pool_ids, name_id)
+    if MapSet.member?(pool_ids, name_id) do
+      if Finetuning.name_has_comparisons?(family.id, name_id) do
+        {:noreply, assign(socket, :confirm_remove_finetune, name_id)}
       else
-        Finetuning.add_to_pool(family.id, name_id, membership.id)
-        MapSet.put(pool_ids, name_id)
+        Finetuning.remove_from_pool(family.id, name_id)
+        {:noreply, assign(socket, :finetune_pool_ids, MapSet.delete(pool_ids, name_id))}
       end
+    else
+      Finetuning.add_to_pool(family.id, name_id, membership.id)
+      {:noreply, assign(socket, :finetune_pool_ids, MapSet.put(pool_ids, name_id))}
+    end
+  end
 
-    {:noreply, assign(socket, :finetune_pool_ids, new_pool_ids)}
+  def handle_event("confirm_remove_finetune", _params, socket) do
+    name_id = socket.assigns.confirm_remove_finetune
+    pool_ids = socket.assigns.finetune_pool_ids
+
+    Finetuning.remove_from_pool(socket.assigns.family.id, name_id)
+
+    {:noreply,
+     socket
+     |> assign(:finetune_pool_ids, MapSet.delete(pool_ids, name_id))
+     |> assign(:confirm_remove_finetune, nil)}
+  end
+
+  def handle_event("cancel_remove_finetune", _params, socket) do
+    {:noreply, assign(socket, :confirm_remove_finetune, nil)}
   end
 
   def handle_event("close_name_modal", _params, socket) do
@@ -285,6 +303,16 @@ defmodule ItTakesAVillageWeb.Family.ShortlistLive do
       :if={@selected_name}
       name={@selected_name.name}
       ratings={@name_ratings}
+    />
+
+    <.confirm_modal
+      :if={@confirm_remove_finetune}
+      title="Remove from fine-tuning"
+      message="Remove this name from fine-tuning? It will be hidden from rankings but its history is saved if you re-add it."
+      on_confirm="confirm_remove_finetune"
+      on_cancel="cancel_remove_finetune"
+      confirm_variant="error"
+      confirm_text="Remove"
     />
     """
   end
