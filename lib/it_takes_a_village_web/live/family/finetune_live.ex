@@ -465,19 +465,22 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :parent_stats, :list, required: true
 
   defp together_view(assigns) do
-    # Collect all parent Elo values to compute normalization bounds
-    all_elos =
-      for ps <- assigns.parent_stats,
-          {_name_id, stat} <- ps.stats,
-          do: stat.elo
+    # Compute per-parent normalization bounds so each parent's Elo range
+    # maps independently to 0-1. This ensures equal weight regardless of
+    # how many rounds each parent has completed (more rounds = wider Elo
+    # spread, but normalization cancels that out).
+    parent_bounds =
+      Map.new(assigns.parent_stats, fn ps ->
+        elos = Enum.map(ps.stats, fn {_id, stat} -> stat.elo end)
 
-    {global_min, global_max} =
-      case all_elos do
-        [] -> {1500.0, 1500.0}
-        elos -> {Enum.min(elos), Enum.max(elos)}
-      end
+        {min_elo, max_elo} =
+          case elos do
+            [] -> {1500.0, 1500.0}
+            _ -> {Enum.min(elos), Enum.max(elos)}
+          end
 
-    elo_range = max(global_max - global_min, 1.0)
+        {ps.membership_id, {min_elo, max(max_elo - min_elo, 1.0)}}
+      end)
 
     combined =
       assigns.pool_names
@@ -486,8 +489,8 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           assigns.parent_stats
           |> Enum.map(fn ps ->
             stat = Map.get(ps.stats, entry.name_id, @default_stat)
-            # Normalize to 0-1 within the global Elo range
-            normalized = (stat.elo - global_min) / elo_range
+            {parent_min, parent_range} = Map.get(parent_bounds, ps.membership_id, {1500.0, 1.0})
+            normalized = (stat.elo - parent_min) / parent_range
             %{user: ps.user, elo: stat.elo, normalized: normalized, comparisons: stat.comparisons}
           end)
 
