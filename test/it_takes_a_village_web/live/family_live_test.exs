@@ -122,7 +122,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
     test "does not render a random name during the initial disconnected render", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       conn =
         conn
@@ -132,20 +132,20 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       html = html_response(conn, 200)
 
       assert html =~ "Loading next name"
-      refute html =~ "TestName"
+      refute html =~ "Testname"
     end
 
     test "renders rating interface", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       {:ok, view, _html} =
         conn
         |> log_in_user(user)
         |> live(~p"/app/families/#{family.id}/rate")
 
-      assert has_element?(view, "h1", "TestName")
+      assert has_element?(view, "h1", "Testname")
       # Thumb rating buttons
       assert has_element?(view, "button[phx-value-rating='love']")
       assert has_element?(view, "button[phx-value-rating='hate']")
@@ -156,7 +156,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       user = user_fixture()
       family = family_fixture(user)
       _family2 = family_fixture(user)
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       {:ok, view, _html} =
         conn
@@ -169,7 +169,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
     test "does not show back button when user has a single family", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       {:ok, view, _html} =
         conn
@@ -199,7 +199,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
 
       # Create a name to rate
-      _name = name_fixture(%{name: "TestName"})
+      _name = name_fixture(%{name: "Testname"})
 
       {:ok, view, _html} =
         conn
@@ -223,8 +223,8 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
       family = family_fixture(user)
       membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
 
-      _name1 = name_fixture(%{name: "FirstName"})
-      _name2 = name_fixture(%{name: "SecondName"})
+      _name1 = name_fixture(%{name: "Firstname"})
+      _name2 = name_fixture(%{name: "Secondname"})
 
       {:ok, view, _html} =
         conn
@@ -246,7 +246,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
     test "lists and deletes previous ratings", %{conn: conn} do
       user = user_fixture()
       family = family_fixture(user)
-      name = name_fixture(%{name: "TestName"})
+      name = name_fixture(%{name: "Testname"})
 
       membership = ItTakesAVillage.Families.get_user_membership_by_family_id(user, family.id)
       {:ok, rating} = ItTakesAVillage.Families.rate_name(membership, family, name.id, 7)
@@ -257,7 +257,7 @@ defmodule ItTakesAVillageWeb.FamilyLiveTest do
         |> live(~p"/app/families/#{family.id}/rate/history")
 
       assert has_element?(view, "#rating-history-page")
-      assert has_element?(view, "div", "TestName")
+      assert has_element?(view, "div", "Testname")
       assert has_element?(view, "#delete-rating-#{rating.id}")
 
       # Click delete button - shows confirmation modal
