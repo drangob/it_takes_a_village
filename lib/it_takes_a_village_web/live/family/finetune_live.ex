@@ -520,6 +520,23 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
         {ps.membership_id, {elo_min, max(elo_max - elo_min, 1.0)}}
       end)
 
+    # Per-parent rank of each name among the names that parent has actually
+    # compared. Names with zero comparisons are excluded and fall through as
+    # `nil` — there's no honest rank for a name the parent has never judged.
+    parent_ranks =
+      Map.new(assigns.parent_stats, fn ps ->
+        ranked =
+          ps.stats
+          |> Enum.filter(fn {_id, stat} -> stat.comparisons > 0 end)
+          |> Enum.sort_by(fn {_id, stat} -> stat.elo end, :desc)
+          |> Enum.with_index(1)
+          |> Map.new(fn {{name_id, _stat}, rank} -> {name_id, rank} end)
+
+        {ps.membership_id, ranked}
+      end)
+
+    rank_denom = max(length(assigns.pool_names) - 1, 1)
+
     combined =
       assigns.pool_names
       |> Enum.map(fn entry ->
@@ -530,28 +547,33 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
             {parent_low, parent_range} = Map.get(parent_bounds, ps.membership_id, {1500.0, 1.0})
 
             normalized = (stat.elo - parent_low) / parent_range
+            rank = get_in(parent_ranks, [ps.membership_id, entry.name_id])
 
             %{
               user: ps.user,
               elo: stat.elo,
               normalized: normalized,
+              rank: rank,
               win_rate: stat.win_rate,
               comparisons: stat.comparisons
             }
           end)
 
-        normalized_values = Enum.map(parent_elos, & &1.normalized)
-
         # Geometric mean of normalized Elo scores.
         # Requires both parents to rank a name well — a low score from
         # either parent drags the combined score down hard.
-        combined_score = geometric_mean(normalized_values)
+        combined_score = geometric_mean(Enum.map(parent_elos, & &1.normalized))
 
-        # Agreement: how close the parents' normalized scores are (for display)
+        # Rank-based agreement: scale-invariant (parents' Elo ranges differ)
+        # and immune to Elo runaway drift. `nil` when either parent hasn't
+        # compared this name yet.
         agreement =
-          case normalized_values do
-            [a, b] -> 1.0 - abs(a - b)
-            _ -> 1.0
+          case Enum.map(parent_elos, & &1.rank) do
+            [a, b] when is_integer(a) and is_integer(b) ->
+              1.0 - abs(a - b) / rank_denom
+
+            _ ->
+              nil
           end
 
         %{
@@ -619,8 +641,11 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                     <span class="text-sm truncate">
                       {pe.user.name || pe.user.email |> String.split("@") |> hd()}
                     </span>
-                    <span class="font-mono tabular-nums badge badge-sm badge-secondary">
-                      {round(pe.normalized * 100)}%
+                    <span class={[
+                      "font-mono tabular-nums badge badge-sm",
+                      if(pe.rank, do: "badge-secondary", else: "badge-ghost")
+                    ]}>
+                      {rank_label(pe.rank)}
                     </span>
                   </div>
                 </div>
@@ -639,15 +664,24 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     """
   end
 
-  defp agreement_class(agreement) when agreement > 0.85, do: "badge-success"
-  defp agreement_class(agreement) when agreement > 0.7, do: "badge-info"
-  defp agreement_class(agreement) when agreement > 0.5, do: "badge-warning"
+  # Agreement bucket thresholds follow the Landis & Koch (1977) convention
+  # commonly used for inter-rater reliability interpretation:
+  #   ≥ 0.80 "almost perfect", ≥ 0.60 "substantial",
+  #   ≥ 0.40 "moderate",       < 0.40 "fair or worse".
+  defp agreement_class(nil), do: "badge-ghost"
+  defp agreement_class(agreement) when agreement >= 0.80, do: "badge-success"
+  defp agreement_class(agreement) when agreement >= 0.60, do: "badge-info"
+  defp agreement_class(agreement) when agreement >= 0.40, do: "badge-warning"
   defp agreement_class(_), do: "badge-error"
 
-  defp agreement_label(agreement) when agreement > 0.85, do: "Very High"
-  defp agreement_label(agreement) when agreement > 0.7, do: "High"
-  defp agreement_label(agreement) when agreement > 0.5, do: "Medium"
+  defp agreement_label(nil), do: "Not enough data"
+  defp agreement_label(agreement) when agreement >= 0.80, do: "Very High"
+  defp agreement_label(agreement) when agreement >= 0.60, do: "High"
+  defp agreement_label(agreement) when agreement >= 0.40, do: "Medium"
   defp agreement_label(_), do: "Low"
+
+  defp rank_label(nil), do: "—"
+  defp rank_label(rank) when is_integer(rank), do: "#" <> Integer.to_string(rank)
 
   defp start_round(socket) do
     %{membership: membership, pool_name_ids: pool_name_ids} = socket.assigns
