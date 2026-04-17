@@ -52,6 +52,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     |> assign(:search_results, nil)
     |> assign(:search_query, "")
     |> assign(:confirm_remove_name, nil)
+    |> assign(:help_topic, nil)
     |> maybe_assign_back_button()
     |> load_stats()
     |> maybe_auto_start_round()
@@ -199,8 +200,100 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       confirm_variant="error"
       confirm_text="Remove"
     />
+
+    <.help_modal :if={@help_topic} topic={@help_topic} />
     """
   end
+
+  # --- Help modal ---
+
+  attr :topic, :atom, required: true
+
+  defp help_modal(assigns) do
+    ~H"""
+    <.modal id="finetune-help" title={help_title(@topic)} on_cancel="hide_help">
+      <div class="space-y-4 text-sm text-base-content/80">
+        <%= case @topic do %>
+          <% :rankings -> %>
+            <p>
+              Your rankings come from every head-to-head comparison you've made in this pool.
+              Each comparison feeds an <strong>Elo rating</strong> (the same maths used for chess):
+              winning against a strong name gains you more points than winning against a weak one.
+            </p>
+            <dl class="space-y-3">
+              <div>
+                <dt class="font-semibold text-base-content">#Rank</dt>
+                <dd>Position by Elo, highest first.</dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">W - L - D</dt>
+                <dd>Wins, losses and draws across every comparison.</dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Confidence</dt>
+                <dd>
+                  How much evidence backs the rank.
+                  <span class="whitespace-nowrap">Under 3 comparisons = Need more data,</span>
+                  3-6 = Building, 7+ = High.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Settled / Shifting / Volatile</dt>
+                <dd>
+                  How much the Elo has moved across your last three rounds.
+                  Settled means it's converged; Volatile means it's still swinging.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Rising / Falling</dt>
+                <dd>Direction of Elo change from the previous round (±15+ points).</dd>
+              </div>
+            </dl>
+          <% :together -> %>
+            <p>
+              The Together list merges both parents' rankings. For each name we look at where it
+              sits in <em>your</em> list and where it sits in your partner's list, then combine.
+            </p>
+            <dl class="space-y-3">
+              <div>
+                <dt class="font-semibold text-base-content">Combined score (the sort order)</dt>
+                <dd>
+                  Each parent's Elo is rescaled to 0-1 against their own min and max.
+                  We then take the <strong>geometric mean</strong> of the two — a name only
+                  rises to the top if <em>both</em> parents rank it well. A lukewarm score from
+                  either parent drags the combined score down hard.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Agreement</dt>
+                <dd>
+                  How close the two of you place this name. Calculated from each parent's rank
+                  position, not Elo magnitude, so it's not distorted by different head-to-head
+                  histories. Formula: 1 - |rank difference| / (pool size - 1).
+                  Labels follow Landis & Koch inter-rater conventions:
+                  <span class="whitespace-nowrap">≥ 0.80 Very High,</span>
+                  ≥ 0.60 High, ≥ 0.40 Medium, below that Low.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Individual preferences</dt>
+                <dd>
+                  Open the Agreement badge to see each parent's rank for the name.
+                  An em-dash means that parent hasn't compared this name yet.
+                </dd>
+              </div>
+            </dl>
+        <% end %>
+      </div>
+      <:actions>
+        <.button type="button" phx-click="hide_help" variant="primary">Got it</.button>
+      </:actions>
+    </.modal>
+    """
+  end
+
+  defp help_title(:rankings), do: "How your rankings work"
+  defp help_title(:together), do: "How Together works"
 
   # --- Empty pool state ---
 
@@ -404,7 +497,18 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     ~H"""
     <.card>
       <div class="flex items-center justify-between mb-4">
-        <h2 class="card-title">Rankings</h2>
+        <div class="flex items-center gap-2">
+          <h2 class="card-title">Rankings</h2>
+          <button
+            type="button"
+            phx-click="show_help"
+            phx-value-topic="rankings"
+            class="btn btn-xs btn-ghost btn-circle"
+            aria-label="How rankings work"
+          >
+            <.icon name="hero-question-mark-circle" class="size-4" />
+          </button>
+        </div>
         <div class="text-xs opacity-60">{length(@pool_names)} name(s)</div>
       </div>
 
@@ -591,7 +695,18 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
 
     ~H"""
     <.card>
-      <h2 class="card-title mb-4">Together</h2>
+      <div class="flex items-center gap-2 mb-4">
+        <h2 class="card-title">Together</h2>
+        <button
+          type="button"
+          phx-click="show_help"
+          phx-value-topic="together"
+          class="btn btn-xs btn-ghost btn-circle"
+          aria-label="How agreement and combined score work"
+        >
+          <.icon name="hero-question-mark-circle" class="size-4" />
+        </button>
+      </div>
 
       <div class="space-y-3">
         <div
@@ -815,6 +930,18 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
 
   def handle_event("cancel_remove", _params, socket) do
     {:noreply, assign(socket, :confirm_remove_name, nil)}
+  end
+
+  def handle_event("show_help", %{"topic" => "rankings"}, socket) do
+    {:noreply, assign(socket, :help_topic, :rankings)}
+  end
+
+  def handle_event("show_help", %{"topic" => "together"}, socket) do
+    {:noreply, assign(socket, :help_topic, :together)}
+  end
+
+  def handle_event("hide_help", _params, socket) do
+    {:noreply, assign(socket, :help_topic, nil)}
   end
 
   defp do_remove_from_pool(socket, name_id) do
