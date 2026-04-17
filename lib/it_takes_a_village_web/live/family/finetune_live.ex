@@ -520,21 +520,16 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :parent_stats, :list, required: true
 
   defp together_view(assigns) do
-    # Compute per-parent normalization bounds so each parent's Elo range
-    # maps independently to 0-1. This ensures equal weight regardless of
-    # how many rounds each parent has completed (more rounds = wider Elo
-    # spread, but normalization cancels that out).
+    # Per-parent normalization bounds using 10th/90th percentiles so one
+    # runaway name doesn't squash everyone else's normalized scores. Values
+    # outside [p10, p90] clamp to [0.0, 1.0] at the call site.
     parent_bounds =
       Map.new(assigns.parent_stats, fn ps ->
         elos = Enum.map(ps.stats, fn {_id, stat} -> stat.elo end)
 
-        {min_elo, max_elo} =
-          case elos do
-            [] -> {1500.0, 1500.0}
-            _ -> {Enum.min(elos), Enum.max(elos)}
-          end
+        {p_low, p_high} = percentile_bounds(elos, 0.10, 0.90)
 
-        {ps.membership_id, {min_elo, max(max_elo - min_elo, 1.0)}}
+        {ps.membership_id, {p_low, max(p_high - p_low, 1.0)}}
       end)
 
     combined =
@@ -544,8 +539,12 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           assigns.parent_stats
           |> Enum.map(fn ps ->
             stat = Map.get(ps.stats, entry.name_id, @default_stat)
-            {parent_min, parent_range} = Map.get(parent_bounds, ps.membership_id, {1500.0, 1.0})
-            normalized = (stat.elo - parent_min) / parent_range
+            {parent_low, parent_range} = Map.get(parent_bounds, ps.membership_id, {1500.0, 1.0})
+
+            normalized =
+              ((stat.elo - parent_low) / parent_range)
+              |> max(0.0)
+              |> min(1.0)
 
             %{
               user: ps.user,
@@ -704,6 +703,29 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     n = length(clamped)
     log_sum = Enum.reduce(clamped, 0.0, fn v, acc -> acc + :math.log(v) end)
     :math.exp(log_sum / n)
+  end
+
+  defp percentile_bounds([], _p_low, _p_high), do: {1500.0, 1500.0}
+  defp percentile_bounds([v], _p_low, _p_high), do: {v, v}
+
+  defp percentile_bounds(values, p_low, p_high) do
+    sorted = Enum.sort(values)
+    {percentile(sorted, p_low), percentile(sorted, p_high)}
+  end
+
+  defp percentile(sorted, p) do
+    n = length(sorted)
+    pos = p * (n - 1)
+    lower_idx = trunc(pos)
+    frac = pos - lower_idx
+    lower = Enum.at(sorted, lower_idx)
+
+    if frac == 0.0 or lower_idx + 1 >= n do
+      lower
+    else
+      upper = Enum.at(sorted, lower_idx + 1)
+      lower + frac * (upper - lower)
+    end
   end
 
   # --- Events ---
