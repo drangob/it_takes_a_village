@@ -713,7 +713,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           :for={{entry, rank} <- @combined}
           class="p-4 rounded-lg bg-base-300/50"
         >
-          <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:flex-wrap">
             <div class="flex items-center gap-3">
               <div class="badge badge-neutral font-mono tabular-nums">
                 {"#" <> to_string(rank)}
