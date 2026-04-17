@@ -392,16 +392,18 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   defp results_view(assigns) do
     all_elos = Enum.map(assigns.stats, fn {_id, s} -> s.elo end)
 
-    {elo_min, elo_max} =
-      if all_elos == [], do: {1500.0, 1500.0}, else: {Enum.min(all_elos), Enum.max(all_elos)}
-
-    elo_range = max(elo_max - elo_min, 1.0)
+    {elo_low, elo_high} = percentile_bounds(all_elos, 0.10, 0.90)
+    elo_range = max(elo_high - elo_low, 1.0)
 
     ranked =
       assigns.pool_names
       |> Enum.map(fn entry ->
         stat = Map.get(assigns.stats, entry.name_id, @default_stat)
-        normalized = (stat.elo - elo_min) / elo_range
+
+        normalized =
+          ((stat.elo - elo_low) / elo_range)
+          |> max(0.0)
+          |> min(1.0)
         Map.merge(stat, %{name: entry.name, name_id: entry.name_id, normalized: normalized})
       end)
       |> Enum.sort_by(& &1.elo, :desc)
