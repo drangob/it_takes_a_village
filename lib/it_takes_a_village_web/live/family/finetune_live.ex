@@ -390,21 +390,11 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :is_parent?, :boolean, required: true
 
   defp results_view(assigns) do
-    all_elos = Enum.map(assigns.stats, fn {_id, s} -> s.elo end)
-
-    {elo_low, elo_high} = percentile_bounds(all_elos, 0.10, 0.90)
-    elo_range = max(elo_high - elo_low, 1.0)
-
     ranked =
       assigns.pool_names
       |> Enum.map(fn entry ->
         stat = Map.get(assigns.stats, entry.name_id, @default_stat)
-
-        normalized =
-          ((stat.elo - elo_low) / elo_range)
-          |> max(0.0)
-          |> min(1.0)
-        Map.merge(stat, %{name: entry.name, name_id: entry.name_id, normalized: normalized})
+        Map.merge(stat, %{name: entry.name, name_id: entry.name_id})
       end)
       |> Enum.sort_by(& &1.elo, :desc)
       |> Enum.with_index(1)
@@ -427,23 +417,17 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           :for={{entry, rank} <- @ranked}
           class="p-4 rounded-lg bg-base-300/50"
         >
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="badge badge-neutral font-mono tabular-nums">
-                {"#" <> to_string(rank)}
-              </div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-semibold">{entry.name.name}</span>
-                  <span class="badge badge-outline badge-sm">
-                    {gender_label(entry.name.gender)}
-                  </span>
-                </div>
-              </div>
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="badge badge-neutral font-mono tabular-nums">
+              {"#" <> to_string(rank)}
             </div>
-
-            <div class="badge badge-secondary font-mono tabular-nums text-lg px-3 py-3">
-              {round(entry.normalized * 100)}%
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-semibold">{entry.name.name}</span>
+                <span class="badge badge-outline badge-sm">
+                  {gender_label(entry.name.gender)}
+                </span>
+              </div>
             </div>
           </div>
 
