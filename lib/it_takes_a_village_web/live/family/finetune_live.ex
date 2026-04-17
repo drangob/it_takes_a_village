@@ -52,6 +52,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     |> assign(:search_results, nil)
     |> assign(:search_query, "")
     |> assign(:confirm_remove_name, nil)
+    |> assign(:help_topic, nil)
     |> maybe_assign_back_button()
     |> load_stats()
     |> maybe_auto_start_round()
@@ -199,8 +200,100 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
       confirm_variant="error"
       confirm_text="Remove"
     />
+
+    <.help_modal :if={@help_topic} topic={@help_topic} />
     """
   end
+
+  # --- Help modal ---
+
+  attr :topic, :atom, required: true
+
+  defp help_modal(assigns) do
+    ~H"""
+    <.modal id="finetune-help" title={help_title(@topic)} on_cancel="hide_help">
+      <div class="space-y-4 text-sm text-base-content/80">
+        <%= case @topic do %>
+          <% :rankings -> %>
+            <p>
+              Your rankings come from every head-to-head comparison you've made in this pool.
+              Each comparison feeds an <strong>Elo rating</strong> (the same maths used for chess):
+              winning against a strong name gains you more points than winning against a weak one.
+            </p>
+            <dl class="space-y-3">
+              <div>
+                <dt class="font-semibold text-base-content">#Rank</dt>
+                <dd>Position by Elo, highest first.</dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">W - L - D</dt>
+                <dd>Wins, losses and draws across every comparison.</dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Confidence</dt>
+                <dd>
+                  How much evidence backs the rank.
+                  <span class="whitespace-nowrap">Under 3 comparisons = Need more data,</span>
+                  3-6 = Building, 7+ = High.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Settled / Shifting / Volatile</dt>
+                <dd>
+                  How much the Elo has moved across your last three rounds.
+                  Settled means it's converged; Volatile means it's still swinging.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Rising / Falling</dt>
+                <dd>Direction of Elo change from the previous round (±15+ points).</dd>
+              </div>
+            </dl>
+          <% :together -> %>
+            <p>
+              The Together list merges both parents' rankings. For each name we look at where it
+              sits in <em>your</em> list and where it sits in your partner's list, then combine.
+            </p>
+            <dl class="space-y-3">
+              <div>
+                <dt class="font-semibold text-base-content">Combined score (the sort order)</dt>
+                <dd>
+                  Each parent's Elo is rescaled to 0-1 against their own min and max.
+                  We then take the <strong>geometric mean</strong> of the two — a name only
+                  rises to the top if <em>both</em> parents rank it well. A lukewarm score from
+                  either parent drags the combined score down hard.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Agreement</dt>
+                <dd>
+                  How close the two of you place this name. Calculated from each parent's rank
+                  position, not Elo magnitude, so it's not distorted by different head-to-head
+                  histories. Formula: 1 - |rank difference| / (pool size - 1).
+                  Labels follow Landis & Koch inter-rater conventions:
+                  <span class="whitespace-nowrap">≥ 0.80 Very High,</span>
+                  ≥ 0.60 High, ≥ 0.40 Medium, below that Low.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-base-content">Individual preferences</dt>
+                <dd>
+                  Open the Agreement badge to see each parent's rank for the name.
+                  An em-dash means that parent hasn't compared this name yet.
+                </dd>
+              </div>
+            </dl>
+        <% end %>
+      </div>
+      <:actions>
+        <.button type="button" phx-click="hide_help" variant="primary">Got it</.button>
+      </:actions>
+    </.modal>
+    """
+  end
+
+  defp help_title(:rankings), do: "How your rankings work"
+  defp help_title(:together), do: "How Together works"
 
   # --- Empty pool state ---
 
@@ -390,19 +483,11 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :is_parent?, :boolean, required: true
 
   defp results_view(assigns) do
-    all_elos = Enum.map(assigns.stats, fn {_id, s} -> s.elo end)
-
-    {elo_min, elo_max} =
-      if all_elos == [], do: {1500.0, 1500.0}, else: {Enum.min(all_elos), Enum.max(all_elos)}
-
-    elo_range = max(elo_max - elo_min, 1.0)
-
     ranked =
       assigns.pool_names
       |> Enum.map(fn entry ->
         stat = Map.get(assigns.stats, entry.name_id, @default_stat)
-        normalized = (stat.elo - elo_min) / elo_range
-        Map.merge(stat, %{name: entry.name, name_id: entry.name_id, normalized: normalized})
+        Map.merge(stat, %{name: entry.name, name_id: entry.name_id})
       end)
       |> Enum.sort_by(& &1.elo, :desc)
       |> Enum.with_index(1)
@@ -412,7 +497,18 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     ~H"""
     <.card>
       <div class="flex items-center justify-between mb-4">
-        <h2 class="card-title">Rankings</h2>
+        <div class="flex items-center gap-2">
+          <h2 class="card-title">Rankings</h2>
+          <button
+            type="button"
+            phx-click="show_help"
+            phx-value-topic="rankings"
+            class="btn btn-xs btn-ghost btn-circle"
+            aria-label="How rankings work"
+          >
+            <.icon name="hero-question-mark-circle" class="size-4" />
+          </button>
+        </div>
         <div class="text-xs opacity-60">{length(@pool_names)} name(s)</div>
       </div>
 
@@ -425,27 +521,21 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
           :for={{entry, rank} <- @ranked}
           class="p-4 rounded-lg bg-base-300/50"
         >
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="badge badge-neutral font-mono tabular-nums">
-                {"#" <> to_string(rank)}
-              </div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-semibold">{entry.name.name}</span>
-                  <span class="badge badge-outline badge-sm">
-                    {gender_label(entry.name.gender)}
-                  </span>
-                </div>
-              </div>
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="badge badge-neutral font-mono tabular-nums">
+              {"#" <> to_string(rank)}
             </div>
-
-            <div class="badge badge-secondary font-mono tabular-nums text-lg px-3 py-3">
-              {round(entry.normalized * 100)}%
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-semibold">{entry.name.name}</span>
+                <span class="badge badge-outline badge-sm">
+                  {gender_label(entry.name.gender)}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div class="mt-2 flex flex-wrap items-center gap-2 text-sm ml-10">
+          <div class="mt-2 flex flex-col gap-2 text-sm ml-10 sm:flex-row sm:flex-wrap sm:items-center">
             <span class="font-mono tabular-nums">
               <span class="text-success">{entry.wins}W</span>
               <span class="text-base-content/40"> - </span>
@@ -456,23 +546,25 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
               <% end %>
             </span>
 
-            <span class={[
-              "badge badge-sm",
-              confidence_class(entry.confidence)
-            ]}>
-              {confidence_label(entry.confidence)}
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class={[
+                "badge badge-sm",
+                confidence_class(entry.confidence)
+              ]}>
+                {confidence_label(entry.confidence)}
+              </span>
 
-            <span class={[
-              "badge badge-sm",
-              stability_class(entry.stability)
-            ]}>
-              {stability_label(entry.stability)}
-            </span>
+              <span class={[
+                "badge badge-sm",
+                stability_class(entry.stability)
+              ]}>
+                {stability_label(entry.stability)}
+              </span>
 
-            <span :if={entry.trend != :steady} class="text-xs whitespace-nowrap">
-              {trend_icon(entry.trend)} {trend_label(entry.trend)}
-            </span>
+              <span :if={entry.trend != :steady} class="text-xs whitespace-nowrap">
+                {trend_icon(entry.trend)} {trend_label(entry.trend)}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -520,17 +612,36 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
   attr :parent_stats, :list, required: true
 
   defp together_view(assigns) do
-    # Per-parent normalization bounds using 10th/90th percentiles so one
-    # runaway name doesn't squash everyone else's normalized scores. Values
-    # outside [p10, p90] clamp to [0.0, 1.0] at the call site.
+    # Per-parent min-max bounds. Keeping raw min-max preserves Elo magnitude
+    # — a runaway top name stays at 1.0 and a shared dud stays at 0.0 —
+    # which is what the combined score (geometric mean) needs to surface
+    # names both parents clearly like.
     parent_bounds =
       Map.new(assigns.parent_stats, fn ps ->
         elos = Enum.map(ps.stats, fn {_id, stat} -> stat.elo end)
 
-        {p_low, p_high} = percentile_bounds(elos, 0.10, 0.90)
+        {elo_min, elo_max} =
+          if elos == [], do: {1500.0, 1500.0}, else: {Enum.min(elos), Enum.max(elos)}
 
-        {ps.membership_id, {p_low, max(p_high - p_low, 1.0)}}
+        {ps.membership_id, {elo_min, max(elo_max - elo_min, 1.0)}}
       end)
+
+    # Per-parent rank of each name among the names that parent has actually
+    # compared. Names with zero comparisons are excluded and fall through as
+    # `nil` — there's no honest rank for a name the parent has never judged.
+    parent_ranks =
+      Map.new(assigns.parent_stats, fn ps ->
+        ranked =
+          ps.stats
+          |> Enum.filter(fn {_id, stat} -> stat.comparisons > 0 end)
+          |> Enum.sort_by(fn {_id, stat} -> stat.elo end, :desc)
+          |> Enum.with_index(1)
+          |> Map.new(fn {{name_id, _stat}, rank} -> {name_id, rank} end)
+
+        {ps.membership_id, ranked}
+      end)
+
+    rank_denom = max(length(assigns.pool_names) - 1, 1)
 
     combined =
       assigns.pool_names
@@ -541,32 +652,34 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
             stat = Map.get(ps.stats, entry.name_id, @default_stat)
             {parent_low, parent_range} = Map.get(parent_bounds, ps.membership_id, {1500.0, 1.0})
 
-            normalized =
-              ((stat.elo - parent_low) / parent_range)
-              |> max(0.0)
-              |> min(1.0)
+            normalized = (stat.elo - parent_low) / parent_range
+            rank = get_in(parent_ranks, [ps.membership_id, entry.name_id])
 
             %{
               user: ps.user,
               elo: stat.elo,
               normalized: normalized,
+              rank: rank,
               win_rate: stat.win_rate,
               comparisons: stat.comparisons
             }
           end)
 
-        normalized_values = Enum.map(parent_elos, & &1.normalized)
-
         # Geometric mean of normalized Elo scores.
         # Requires both parents to rank a name well — a low score from
         # either parent drags the combined score down hard.
-        combined_score = geometric_mean(normalized_values)
+        combined_score = geometric_mean(Enum.map(parent_elos, & &1.normalized))
 
-        # Agreement: how close the parents' normalized scores are (for display)
+        # Rank-based agreement: scale-invariant (parents' Elo ranges differ)
+        # and immune to Elo runaway drift. `nil` when either parent hasn't
+        # compared this name yet.
         agreement =
-          case normalized_values do
-            [a, b] -> 1.0 - abs(a - b)
-            _ -> 1.0
+          case Enum.map(parent_elos, & &1.rank) do
+            [a, b] when is_integer(a) and is_integer(b) ->
+              1.0 - abs(a - b) / rank_denom
+
+            _ ->
+              nil
           end
 
         %{
@@ -584,14 +697,25 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
 
     ~H"""
     <.card>
-      <h2 class="card-title mb-4">Together</h2>
+      <div class="flex items-center gap-2 mb-4">
+        <h2 class="card-title">Together</h2>
+        <button
+          type="button"
+          phx-click="show_help"
+          phx-value-topic="together"
+          class="btn btn-xs btn-ghost btn-circle"
+          aria-label="How agreement and combined score work"
+        >
+          <.icon name="hero-question-mark-circle" class="size-4" />
+        </button>
+      </div>
 
       <div class="space-y-3">
         <div
           :for={{entry, rank} <- @combined}
           class="p-4 rounded-lg bg-base-300/50"
         >
-          <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:flex-wrap">
             <div class="flex items-center gap-3">
               <div class="badge badge-neutral font-mono tabular-nums">
                 {"#" <> to_string(rank)}
@@ -634,8 +758,11 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
                     <span class="text-sm truncate">
                       {pe.user.name || pe.user.email |> String.split("@") |> hd()}
                     </span>
-                    <span class="font-mono tabular-nums badge badge-sm badge-secondary">
-                      {round(pe.normalized * 100)}%
+                    <span class={[
+                      "font-mono tabular-nums badge badge-sm",
+                      if(pe.rank, do: "badge-secondary", else: "badge-ghost")
+                    ]}>
+                      {rank_label(pe.rank)}
                     </span>
                   </div>
                 </div>
@@ -654,15 +781,24 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     """
   end
 
-  defp agreement_class(agreement) when agreement > 0.85, do: "badge-success"
-  defp agreement_class(agreement) when agreement > 0.7, do: "badge-info"
-  defp agreement_class(agreement) when agreement > 0.5, do: "badge-warning"
+  # Agreement bucket thresholds follow the Landis & Koch (1977) convention
+  # commonly used for inter-rater reliability interpretation:
+  #   ≥ 0.80 "almost perfect", ≥ 0.60 "substantial",
+  #   ≥ 0.40 "moderate",       < 0.40 "fair or worse".
+  defp agreement_class(nil), do: "badge-ghost"
+  defp agreement_class(agreement) when agreement >= 0.80, do: "badge-success"
+  defp agreement_class(agreement) when agreement >= 0.60, do: "badge-info"
+  defp agreement_class(agreement) when agreement >= 0.40, do: "badge-warning"
   defp agreement_class(_), do: "badge-error"
 
-  defp agreement_label(agreement) when agreement > 0.85, do: "Very High"
-  defp agreement_label(agreement) when agreement > 0.7, do: "High"
-  defp agreement_label(agreement) when agreement > 0.5, do: "Medium"
+  defp agreement_label(nil), do: "Not enough data"
+  defp agreement_label(agreement) when agreement >= 0.80, do: "Very High"
+  defp agreement_label(agreement) when agreement >= 0.60, do: "High"
+  defp agreement_label(agreement) when agreement >= 0.40, do: "Medium"
   defp agreement_label(_), do: "Low"
+
+  defp rank_label(nil), do: "—"
+  defp rank_label(rank) when is_integer(rank), do: "#" <> Integer.to_string(rank)
 
   defp start_round(socket) do
     %{membership: membership, pool_name_ids: pool_name_ids} = socket.assigns
@@ -703,29 +839,6 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
     n = length(clamped)
     log_sum = Enum.reduce(clamped, 0.0, fn v, acc -> acc + :math.log(v) end)
     :math.exp(log_sum / n)
-  end
-
-  defp percentile_bounds([], _p_low, _p_high), do: {1500.0, 1500.0}
-  defp percentile_bounds([v], _p_low, _p_high), do: {v, v}
-
-  defp percentile_bounds(values, p_low, p_high) do
-    sorted = Enum.sort(values)
-    {percentile(sorted, p_low), percentile(sorted, p_high)}
-  end
-
-  defp percentile(sorted, p) do
-    n = length(sorted)
-    pos = p * (n - 1)
-    lower_idx = trunc(pos)
-    frac = pos - lower_idx
-    lower = Enum.at(sorted, lower_idx)
-
-    if frac == 0.0 or lower_idx + 1 >= n do
-      lower
-    else
-      upper = Enum.at(sorted, lower_idx + 1)
-      lower + frac * (upper - lower)
-    end
   end
 
   # --- Events ---
@@ -819,6 +932,18 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
 
   def handle_event("cancel_remove", _params, socket) do
     {:noreply, assign(socket, :confirm_remove_name, nil)}
+  end
+
+  def handle_event("show_help", %{"topic" => "rankings"}, socket) do
+    {:noreply, assign(socket, :help_topic, :rankings)}
+  end
+
+  def handle_event("show_help", %{"topic" => "together"}, socket) do
+    {:noreply, assign(socket, :help_topic, :together)}
+  end
+
+  def handle_event("hide_help", _params, socket) do
+    {:noreply, assign(socket, :help_topic, nil)}
   end
 
   defp do_remove_from_pool(socket, name_id) do
