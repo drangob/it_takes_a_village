@@ -535,7 +535,7 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
             </div>
           </div>
 
-          <div class="mt-2 flex flex-wrap items-center gap-2 text-sm ml-10">
+          <div class="mt-2 flex flex-col gap-2 text-sm ml-10 sm:flex-row sm:flex-wrap sm:items-center">
             <span class="font-mono tabular-nums">
               <span class="text-success">{entry.wins}W</span>
               <span class="text-base-content/40"> - </span>
@@ -546,23 +546,25 @@ defmodule ItTakesAVillageWeb.Family.FinetuneLive do
               <% end %>
             </span>
 
-            <span class={[
-              "badge badge-sm",
-              confidence_class(entry.confidence)
-            ]}>
-              {confidence_label(entry.confidence)}
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class={[
+                "badge badge-sm",
+                confidence_class(entry.confidence)
+              ]}>
+                {confidence_label(entry.confidence)}
+              </span>
 
-            <span class={[
-              "badge badge-sm",
-              stability_class(entry.stability)
-            ]}>
-              {stability_label(entry.stability)}
-            </span>
+              <span class={[
+                "badge badge-sm",
+                stability_class(entry.stability)
+              ]}>
+                {stability_label(entry.stability)}
+              </span>
 
-            <span :if={entry.trend != :steady} class="text-xs whitespace-nowrap">
-              {trend_icon(entry.trend)} {trend_label(entry.trend)}
-            </span>
+              <span :if={entry.trend != :steady} class="text-xs whitespace-nowrap">
+                {trend_icon(entry.trend)} {trend_label(entry.trend)}
+              </span>
+            </div>
           </div>
         </div>
       </div>
