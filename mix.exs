@@ -4,7 +4,7 @@ defmodule ItTakesAVillage.MixProject do
   def project do
     [
       app: :it_takes_a_village,
-      version: "0.1.0",
+      version: "1.0.0",
       elixir: "~> 1.18",
       package: [licenses: ["AGPL-3.0-or-later"]],
       elixirc_paths: elixirc_paths(Mix.env()),
