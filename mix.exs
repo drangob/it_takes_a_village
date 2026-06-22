@@ -70,7 +70,7 @@ defmodule ItTakesAVillage.MixProject do
       {:joken, "~> 2.6"},
       {:joken_jwks, "~> 1.6"},
       {:hackney, "~> 1.18"},
-      {:dotenvy, "~> 0.8"},
+      {:dotenvy, "~> 1.1"},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
     ]
   end
